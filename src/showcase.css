@@ -1,0 +1,21 @@
+/* Showcase page: a control panel over the live game, on the left (the stats sheet is on the right). */
+#radar { display: none; }
+#lab {
+  position: absolute; left: 16px; top: 64px; bottom: 16px; width: 248px; z-index: 5;
+  overflow-y: auto; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px;
+  background: rgba(0, 0, 0, 0.62); border: 1px solid rgba(168, 236, 255, 0.14); border-radius: 4px;
+  font-size: 12px; user-select: none; scrollbar-width: thin;
+}
+#lab h2 { font: 700 18px/1 var(--display); letter-spacing: 0.08em; color: var(--ink); }
+#lab h3 { margin-top: 10px; font: 600 11px/1 var(--display); letter-spacing: 0.16em; text-transform: uppercase; color: var(--seam); opacity: 0.85; }
+#lab .hint { color: var(--dim); font-size: 11px; }
+#lab .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+#lab .row { display: flex; gap: 4px; flex-wrap: wrap; }
+#lab button {
+  font: 600 12px/1 var(--display); letter-spacing: 0.04em; color: var(--ink); text-align: left;
+  padding: 6px 8px; background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(168, 236, 255, 0.14); border-radius: 3px; cursor: pointer;
+}
+#lab button:hover { background: rgba(168, 236, 255, 0.1); }
+#lab button.on { border-color: var(--c, var(--seam)); box-shadow: inset 0 0 0 1px var(--c, var(--seam)), 0 0 8px -2px var(--c, var(--seam)); color: #fff; }
+#lab button i { display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 1px; background: var(--c); box-shadow: 0 0 6px var(--c); }
+#lab .lv button { flex: 1; text-align: center; }

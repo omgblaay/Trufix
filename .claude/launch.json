@@ -1,0 +1,33 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "game",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "vite",
+        "--port",
+        "5173",
+        "--strictPort"
+      ],
+      "port": 5173
+    },
+    {
+      "name": "game-existing",
+      "url": "http://localhost:5174",
+      "port": 5174
+    },
+    {
+      "name": "game-alt",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "vite",
+        "--port",
+        "5176",
+        "--strictPort",
+        "--bypass-lock"
+      ],
+      "port": 5176
+    }
+  ]
+}

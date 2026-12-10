@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Hack and Slash</title>
+  </head>
+  <body>
+    <canvas id="game"></canvas>
+    <div id="numbers"></div>
+
+    <div id="hud" class="hidden">
+      <div id="hud-top">
+        <div id="progress">
+          <span id="map-text"></span>
+          <div id="stage-pips"></div>
+          <div id="foes"><span id="foes-icon"></span><b id="foes-text"></b></div>
+        </div>
+        <div id="coins" title="Coins / cost of the next locked chest"><span id="coins-icon"></span><b id="coins-text">0/10</b></div>
+      </div>
+      <div id="boss" class="hidden">
+        <div id="boss-name"></div>
+        <div class="seam boss"><i id="boss-fill"></i></div>
+      </div>
+      <aside id="sheet">
+        <h3>Stats</h3><div id="sheet-stats"></div>
+        <h3>Weapons</h3><div id="sheet-weapons"></div>
+        <h3>Buffs</h3><div id="sheet-buffs"></div>
+      </aside>
+      <canvas id="radar"></canvas>
+      <div id="pointers"></div>
+      <div id="hud-bottom">
+        <div id="hp-wrap">
+          <div id="hp-spell" class="spell-pip empty" title="Spell"><span id="hp-spell-icon"></span></div>
+          <div id="hp-row">
+            <span id="hp-lvl">1</span>
+            <div id="hp"><i id="hp-trail"></i><i id="hp-fill" class="shine"></i><i id="hp-ticks"></i><i id="hp-ticks100"></i><span id="hp-text"></span></div>
+            <div id="hp-coins" title="Coins"><span id="hp-coins-icon"></span><b id="hp-coins-text">0</b></div>
+            <div id="hp-diamonds" title="Diamonds (kept between runs)"><span id="hp-diamonds-icon"></span><b id="hp-diamonds-text">0</b></div>
+          </div>
+          <div id="xp-row">
+            <div id="lvl-bar"><div class="seam xp"><i id="xp-fill" class="shine"></i></div><span id="xp-text"></span></div>
+          </div>
+        </div>
+        <div id="bag" title="Inventory"><kbd>I</kbd><span>Bag</span><b id="bag-text">0/12</b></div>
+        <div id="dash"><span id="dash-icon"></span><div class="seam"><i id="dash-fill"></i></div></div>
+        <div id="spell" class="hidden"><kbd>RMB</kbd><span id="spell-name"></span><div class="seam"><i id="spell-fill"></i></div></div>
+      </div>
+    </div>
+
+    <div id="cast" class="hidden" aria-live="polite">
+      <div class="cast-meta">
+        <span id="cast-name"></span>
+        <span id="cast-time"></span>
+      </div>
+      <div class="cast-bar"><i id="cast-fill"></i></div>
+    </div>
+
+    <div id="banner" class="hidden"><div id="banner-title"></div><div id="banner-sub"></div></div>
+    <div id="menu" class="screen"></div>
+    <div id="cards" class="screen hidden"></div>
+    <div id="pause" class="screen hidden"></div>
+    <div id="inventory" class="screen hidden"></div>
+    <div id="gameover" class="screen hidden"></div>
+    <div id="exit" class="screen hidden"></div>
+    <div id="fade" class="hidden" aria-hidden="true"></div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

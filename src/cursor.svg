@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 40 40" fill="none" stroke-linecap="square">
+  <!-- Split ring: four arcs on the diagonals, gaps on the axes; dark under-stroke keeps it readable on pale ground. -->
+  <g stroke="#111" stroke-width="5">
+    <path d="M32.56 16.63A13 13 0 0 0 23.37 7.44M16.63 7.44A13 13 0 0 0 7.44 16.63M7.44 23.37A13 13 0 0 0 16.63 32.56M23.37 32.56A13 13 0 0 0 32.56 23.37"/>
+    <rect x="18.5" y="18.5" width="3" height="3" fill="#111" stroke-width="1.5"/>
+  </g>
+  <g stroke="#fff1d6" stroke-width="2.5">
+    <path d="M32.56 16.63A13 13 0 0 0 23.37 7.44M16.63 7.44A13 13 0 0 0 7.44 16.63M7.44 23.37A13 13 0 0 0 16.63 32.56M23.37 32.56A13 13 0 0 0 32.56 23.37"/>
+  </g>
+  <rect x="19" y="19" width="2" height="2" fill="#fff1d6"/>
+</svg>

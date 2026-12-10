@@ -1626,10 +1626,12 @@ export class Game implements GmHost {
     let spitters = 0;
     for (const e of this.enemies) if (e.def.kind === 'spitter') spitters++;
     const spitterCap = Math.min(12, 4 + depth);
+    // The level's crowd leans one way or another (levels.ts MIXES); grunts stay the base.
+    const mix = this.level.mix;
     const weights: [EnemyKind, number][] = [
       ['grunt', 50],
-      ['spitter', spitters >= spitterCap ? 0 : depth === 0 ? 10 : 15],
-      ['bloater', depth === 0 ? 8 : 22],
+      ['spitter', spitters >= spitterCap ? 0 : (depth === 0 ? 10 : 15) * mix.spitter],
+      ['bloater', (depth === 0 ? 8 : 22) * mix.bloater],
     ];
     let r = this.rng.next() * weights.reduce((a, [, w]) => a + w, 0);
     for (const [k, w] of weights) if ((r -= w) < 0) return k;

@@ -257,8 +257,11 @@ active section on change.
 8. **Done.** Play tab: level list left, details right, difficulty in a dialog, large set cards with stats and
    "Worn / In backpack / Not found yet". Sets tab: all 10 sets, owned pieces, 2/4/6 bonuses lit when active.
    Forge tab: Temper on weapons. Item tooltips show set name, pieces worn and bonuses.
-9. **Open.** Hand-tune levels where the `stagesFor` rule is too uniform; play-test the curve (level 1 Easy,
-   level 10 Normal, level 20 Nightmare) and the set/temper rewards.
+9. **Partly done.** Each level pair has its own crowd (`MIXES` in levels.ts: spitter-heavy frost/raven levels,
+   bloater-heavy ember/blood levels…, shown on the Play tab) and early levels have shorter stages (95 s on
+   levels 1–2, 115 s on 3–6, 130 s after). **Still open, needs real play:** the difficulty curve
+   (level 1 Easy, level 10 Normal, level 20 Nightmare), drop rates and temper costs; distinct 6-piece powers
+   (10 sets share 6 powers).
 
 ## 9. Open questions (summary)
 

@@ -446,6 +446,9 @@ export class UI {
   showMenu(meta: Meta, loadout: MenuLoadout, on: MenuActions): void {
     this.menuArgs = [meta, loadout, on];
     this.hideScreens();
+    // A stage banner from a run just left would otherwise fade out over the menu.
+    this.bannerT = 0;
+    this.banner.classList.add('hidden');
     this.hud.classList.add('hidden');
     this.menu.classList.remove('hidden');
     const tab = this.menuTab;
@@ -645,6 +648,7 @@ export class UI {
             </button>
           </header>
           <div class="set-line"><h4>Drops from the ${l.set.name} set <em>${l.set.affinity}</em></h4><div class="set-cards">${cards}</div></div>
+          <p class="lvl-foes"><b>${l.mix.label}</b> · ${Math.round(l.stages[0].waveTime / 60 * 10) / 10} min of waves per stage</p>
           <ol class="stage-list">${stageRow}</ol>
         </section>
       </div>
@@ -1319,7 +1323,7 @@ export class UI {
     const pct = (v: number) => `${Math.round(v * 100)}%`;
     const rows: [string, string][] = [
       ['Weapon power', pct(p.weaponPower)],
-      ['Damage', pct(st.damageMult * p.mods.damageMult)],
+      ['Damage', pct(st.damageMult * p.mods.damageMult * (1 + p.styleBonus(p.weapon.kind)))],
       ['Attack speed', `+${pct(p.mods.attackSpeed)}`],
       ['Crit', `${pct(st.critChance)} · ×${st.critMult.toFixed(1)}`],
       ['Max HP', String(Math.round(st.maxHp))],

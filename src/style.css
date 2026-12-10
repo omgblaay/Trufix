@@ -745,3 +745,5 @@ h2.won { color: var(--gold); text-shadow: 0 0 18px rgba(255, 207, 90, 0.5); }
 .set-bonuses li b { min-width: 16px; font: 700 12px var(--display); color: #6b7a69; }
 .set-bonuses li.on { color: #cfeecb; }
 .set-bonuses li.on b { color: #5ee08a; }
+.lvl-foes { margin: 0 0 -8px; font-size: 13px; color: var(--dim); }
+.lvl-foes b { color: var(--ink); font-weight: 600; }

@@ -21,10 +21,19 @@ export interface StageDef {
   bosses: EnemyKind[];
 }
 
+/** How a level's crowd leans: multipliers on the spitter and bloater spawn weights (grunts fill the rest). */
+export interface FoeMix {
+  spitter: number;
+  bloater: number;
+  /** Shown on the Play tab. */
+  label: string;
+}
+
 export interface LevelDef {
   /** 1..20 */
   id: number;
   name: string;
+  mix: FoeMix;
   /** Index into PALETTES. */
   palette: number;
   stages: StageDef[];
@@ -40,11 +49,36 @@ const NAMES = [
   'Abyss Rim', 'The Deep Throne',
 ];
 
+/**
+ * One crowd per level pair, matching its set and setting: the frost and raven levels shoot back,
+ * the ember and blood levels rush you with bloaters, the quarry and warlord levels are a brawl.
+ */
+const MIXES: FoeMix[] = [
+  { spitter: 0.6, bloater: 0.6, label: 'Mostly grunts' },
+  { spitter: 2, bloater: 0.5, label: 'Spitters keep their distance' },
+  { spitter: 0.6, bloater: 2, label: 'Bloaters rush and burst' },
+  { spitter: 1, bloater: 1, label: 'A mixed crowd' },
+  { spitter: 1.6, bloater: 0.8, label: 'Ranged packs in the trees' },
+  { spitter: 0.5, bloater: 1, label: 'A wall of grunts' },
+  { spitter: 1.4, bloater: 1.4, label: 'Fire from range, bombs up close' },
+  { spitter: 2.2, bloater: 0.6, label: 'Spitters on every ledge' },
+  { spitter: 0.8, bloater: 2.2, label: 'Swarms of bloaters' },
+  { spitter: 1.5, bloater: 1.5, label: 'Everything at once' },
+];
+
+/**
+ * Seconds of waves per stage: the first levels are short so a first run is ~8 minutes,
+ * the full 130 s from level 7 on.
+ */
+function waveTimeFor(i: number): number {
+  return i < 2 ? 95 : i < 6 ? 115 : STAGE_WAVE_TIME;
+}
+
 /** Bosses per stage for level index `i` (0-based): wardens grow in number, the Colossus closes every level. */
 function stagesFor(i: number): StageDef[] {
   const wardens = [i >= 10 ? 1 : 0, 1 + (i >= 8 ? 1 : 0), i >= 5 ? 1 : 0, 1 + (i >= 12 ? 1 : 0)];
   return [0, 1, 2, 3, 4].map((s) => ({
-    waveTime: STAGE_WAVE_TIME,
+    waveTime: waveTimeFor(i),
     elites: 2 + Math.floor(i / 4) + Math.floor(s / 2),
     bosses: s === 4
       ? (i >= 15 ? ['colossus', 'warden'] : ['colossus'])
@@ -55,6 +89,7 @@ function stagesFor(i: number): StageDef[] {
 export const LEVELS: LevelDef[] = NAMES.map((name, i) => ({
   id: i + 1,
   name,
+  mix: MIXES[Math.floor(i / 2)],
   palette: Math.floor(i / 2) % PALETTES.length,
   stages: stagesFor(i),
   set: SETS[Math.floor(i / 2)],

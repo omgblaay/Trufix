@@ -79,13 +79,13 @@ const set = (id: number, name: string, affinity: Affinity, power: PowerId, p: [s
 
 export const SETS: SetDef[] = [
   set(0, 'Quarryman’s Iron', 'melee', 'thorns', ['Quarry Helm', 'Slab Cuirass', 'Pick Grips', 'Rubble Treads', 'Plumb Amulet', 'Chisel Band']),
-  set(1, 'Frostbound Watch', 'ranged', 'storm', ['Rime Hood', 'Glacier Coat', 'Icetouch Gloves', 'Drift Boots', 'Hoarfrost Locket', 'Shard Loop']),
+  set(1, 'Frostbound Watch', 'ranged', 'frostbite', ['Rime Hood', 'Glacier Coat', 'Icetouch Gloves', 'Drift Boots', 'Hoarfrost Locket', 'Shard Loop']),
   set(2, 'Cinder Rite', 'nova', 'ember', ['Ash Crown', 'Kiln Robe', 'Ember Wraps', 'Coal Striders', 'Pyre Talisman', 'Spark Ring']),
-  set(3, 'Mossguard', 'melee', 'bloodthirst', ['Bark Helm', 'Rootweave Mail', 'Thorn Gauntlets', 'Loam Greaves', 'Seed Pendant', 'Vine Ring']),
+  set(3, 'Mossguard', 'melee', 'bulwark', ['Bark Helm', 'Rootweave Mail', 'Thorn Gauntlets', 'Loam Greaves', 'Seed Pendant', 'Vine Ring']),
   set(4, 'Hollow Hunt', 'ranged', 'volatile', ['Hunter’s Cowl', 'Stalker Leathers', 'Fletcher Gloves', 'Silent Boots', 'Fang Necklace', 'Quarry Mark']),
-  set(5, 'Warlord’s Plate', 'melee', 'thorns', ['Warlord Visor', 'Warlord Plate', 'Warlord Fists', 'Warlord Sabatons', 'Warlord Seal', 'Warlord Signet']),
+  set(5, 'Warlord’s Plate', 'melee', 'executioner', ['Warlord Visor', 'Warlord Plate', 'Warlord Fists', 'Warlord Sabatons', 'Warlord Seal', 'Warlord Signet']),
   set(6, 'Stormweaver', 'nova', 'storm', ['Storm Circlet', 'Thunder Vestment', 'Arc Gloves', 'Gale Boots', 'Conduit Amulet', 'Static Coil']),
-  set(7, 'Ravenshot', 'ranged', 'volatile', ['Raven Mask', 'Feathered Brigandine', 'Talon Grips', 'Shadow Step', 'Raven Eye', 'Black Quill Ring']),
+  set(7, 'Ravenshot', 'ranged', 'deadeye', ['Raven Mask', 'Feathered Brigandine', 'Talon Grips', 'Shadow Step', 'Raven Eye', 'Black Quill Ring']),
   set(8, 'Bloodsworn', 'any', 'bloodthirst', ['Crimson Helm', 'Blood Mail', 'Leech Gauntlets', 'Sanguine Boots', 'Heart Amulet', 'Vein Band']),
   set(9, 'Abyssal Crown', 'any', 'phoenix', ['Abyssal Crown', 'Void Carapace', 'Null Grasp', 'Deepwalk Boots', 'Star Pendant', 'Event Ring']),
 ];

@@ -71,6 +71,10 @@ export interface Items {
   phoenix: number;
   bloodthirst: number;
   volatile: number;
+  frostbite: number;
+  bulwark: number;
+  executioner: number;
+  deadeye: number;
 }
 
 /** A weapon picked up during the run that fires on its own at the nearest foe. */
@@ -395,8 +399,11 @@ export class Player {
   hurtFlash = 0;
   readonly dashDir = new THREE.Vector3();
   hitCount = 0;
+  hitCountDeadeye = 0;
   alt = 0;
   phoenixUsed = false;
+  /** Bulwark: seconds until the next hit is blocked again (≤ 0 = ready). */
+  bulwarkCd = 0;
   rerolls: number;
 
   private readonly bodyMat = new THREE.MeshLambertMaterial({ color: 0xf4f4f6 });
@@ -467,7 +474,7 @@ export class Player {
     this.weapon = WEAPONS[weaponId];
     this.stats = baseStats(talents);
     this.mods = { damageMult: 1, attackSpeed: 0, rangeMult: 1, extraProjectiles: 0, extraPierce: 0, arcMult: 1, knockbackMult: 1 };
-    this.items = { ember: 0, storm: 0, thorns: 0, phoenix: 0, bloodthirst: 0, volatile: 0 };
+    this.items = { ember: 0, storm: 0, thorns: 0, phoenix: 0, bloodthirst: 0, volatile: 0, frostbite: 0, bulwark: 0, executioner: 0, deadeye: 0 };
     this.hp = this.stats.maxHp;
     this.weaponLevels.set(weaponId, 1);
     this.rerolls = talents.fortune;

@@ -94,7 +94,8 @@ const SLOT_AFFIXES: Record<Slot, StatKey[]> = {
 };
 
 // ─── Legendary powers ────────────────────────────────────────
-export type PowerId = 'ember' | 'storm' | 'thorns' | 'bloodthirst' | 'phoenix' | 'volatile';
+export type PowerId = 'ember' | 'storm' | 'thorns' | 'bloodthirst' | 'phoenix' | 'volatile'
+  | 'frostbite' | 'bulwark' | 'executioner' | 'deadeye';
 export const POWERS: Record<PowerId, { name: string; desc: string }> = {
   ember: { name: 'Emberheart', desc: '20% chance on hit to ignite the foe for 5 dmg/s' },
   storm: { name: 'Stormcaller', desc: 'Every 10th hit chains lightning to 3 foes for 15 damage' },
@@ -102,6 +103,10 @@ export const POWERS: Record<PowerId, { name: string; desc: string }> = {
   bloodthirst: { name: 'Bloodthirst', desc: 'Heal 1.5 HP per kill' },
   phoenix: { name: 'Phoenix', desc: 'Once per run, revive at 50% HP' },
   volatile: { name: 'Volatile', desc: 'Slain foes have a 35% chance to explode for 12 damage' },
+  frostbite: { name: 'Frostbite', desc: '25% chance on hit to chill the foe: 40% slower for 2 s' },
+  bulwark: { name: 'Bulwark', desc: 'Every 8 s, the next hit you take is blocked' },
+  executioner: { name: 'Executioner', desc: '+60% damage to foes below 30% HP' },
+  deadeye: { name: 'Deadeye', desc: 'Every 5th hit is a critical hit' },
 };
 const POWER_IDS = Object.keys(POWERS) as PowerId[];
 
@@ -241,7 +246,7 @@ export type GearTotals = Record<StatKey, number> & { weaponPower: number; powers
 
 export function emptyTotals(): GearTotals {
   const t = Object.fromEntries(Object.keys(AFFIXES).map((k) => [k, 0])) as Record<StatKey, number>;
-  return { ...t, weaponPower: 1, powers: { ember: 0, storm: 0, thorns: 0, bloodthirst: 0, phoenix: 0, volatile: 0 } };
+  return { ...t, weaponPower: 1, powers: Object.fromEntries(POWER_IDS.map((k) => [k, 0])) as Record<PowerId, number> };
 }
 
 /** Sums everything a set of worn items gives, set bonuses included. */

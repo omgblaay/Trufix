@@ -260,8 +260,8 @@ active section on change.
 9. **Partly done.** Each level pair has its own crowd (`MIXES` in levels.ts: spitter-heavy frost/raven levels,
    bloater-heavy ember/blood levels…, shown on the Play tab) and early levels have shorter stages (95 s on
    levels 1–2, 115 s on 3–6, 130 s after). **Still open, needs real play:** the difficulty curve
-   (level 1 Easy, level 10 Normal, level 20 Nightmare), drop rates and temper costs; distinct 6-piece powers
-   (10 sets share 6 powers).
+   (level 1 Easy, level 10 Normal, level 20 Nightmare), drop rates and temper costs. Each set now has its own 6-piece power
+   (new: Frostbite, Bulwark, Executioner, Deadeye).
 
 ## 9. Open questions (summary)
 

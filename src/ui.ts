@@ -133,6 +133,7 @@ const CARD_ICON: Record<string, [IconName, string]> = {
   vamp: ['drop', '#ff3d5a'], regen: ['heart', '#4cd17a'], lode: ['magnet', '#a8ecff'],
   ember: ['flame', '#ff7a2f'], storm: ['bolt', '#7fe9ff'], thorns: ['shield', '#c792ff'],
   blood: ['drop', '#b8263c'], phoenix: ['feather', '#ff9a3c'], volatile: ['bomb', '#ff7a2f'],
+  frostbite: ['gem', '#9fe3ff'], bulwark: ['shield', '#8fdc8a'], executioner: ['skull', '#ff6b6b'], deadeye: ['eye', '#ffcf5a'],
 };
 const TALENT_ICON: Record<TalentId, [IconName, string]> = {
   vitality: ['heart', '#ff5a4a'], might: ['fist', '#ff9f43'], swiftness: ['boot', '#4cd17a'],
@@ -879,8 +880,9 @@ export class UI {
     const hpFrac = Math.min(1, Math.max(0, p.hp / p.stats.maxHp));
     if (p.stats.maxHp !== this.lastMaxHp) {
       this.lastMaxHp = p.stats.maxHp;
-      this.hpTicks.style.setProperty('--tick10', `${(10 / p.stats.maxHp) * 100}%`);
-      this.hpTicks100.style.setProperty('--tick100', `${(100 / p.stats.maxHp) * 100}%`);
+      const minor = p.stats.maxHp > 1000 ? 100 : 10;
+      this.hpTicks.style.setProperty('--tick10', `${(minor / p.stats.maxHp) * 100}%`);
+      this.hpTicks100.style.setProperty('--tick100', `${((minor * 10) / p.stats.maxHp) * 100}%`);
     }
     // Damage: green drains smoothly; white marks the lost chunk then drains after a short delay.
     if (hpFrac < this.hpTarget - 1e-4) {

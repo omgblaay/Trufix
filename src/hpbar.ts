@@ -44,8 +44,8 @@ const trailGeo = new THREE.PlaneGeometry(1, 1).translate(0.5, 0, 0);
  * whole number of render pixels: a fraction of the bar width would be thinner
  * than one pixel at PIXEL_SCALE and the rasterizer would drop or flicker it.
  */
-function tickGeo(maxHp: number, step: number, barW: number, tickW: number): THREE.BufferGeometry {
-  const key = `${maxHp}|${step}|${barW}|${tickW}`;
+function tickGeo(maxHp: number, step: number, barW: number, tickW: number, y0 = -0.5): THREE.BufferGeometry {
+  const key = `${maxHp}|${step}|${barW}|${tickW}|${y0}`;
   let g = tickGeos.get(key);
   if (g) return g;
   const count = Math.floor((maxHp - 1e-6) / step);
@@ -55,7 +55,7 @@ function tickGeo(maxHp: number, step: number, barW: number, tickW: number): THRE
   for (let i = 1; i <= count; i++) {
     const x = ((i * step) / maxHp - 0.5) * barW;
     const x0 = x - tickW / 2, x1 = x + tickW / 2;
-    positions.push(x0,-0.5,0, x1,-0.5,0, x1,0.5,0, x0,0.5,0);
+    positions.push(x0,y0,0, x1,y0,0, x1,0.5,0, x0,0.5,0);
     indices.push(vi,vi+1,vi+2, vi,vi+2,vi+3);
     vi += 4;
   }
@@ -173,9 +173,10 @@ export class HpBar {
     this.tickPx = px;
     if (this.ticks10) { this.group.remove(this.ticks10); this.ticks10 = null; }
     if (this.ticks100) { this.group.remove(this.ticks100); this.ticks100 = null; }
-    // Mutually exclusive: small pools get 10hp marks, big pools only 100hp marks.
+    // Mutually exclusive: small pools get half-height 10hp marks (hanging from the
+    // top edge), big pools only full-height 100hp marks — 1000hp past 1000 max.
     const use10 = m < 150;
-    const g10 = use10 ? tickGeo(m, 10, this.baseWidth, px) : null;
+    const g10 = use10 ? tickGeo(m, 10, this.baseWidth, px, 0) : null;
     if (g10?.getIndex()) {
       this.ticks10 = new THREE.Mesh(g10, tick10Mat);
       this.ticks10.scale.set(1, this.height, 1);
@@ -183,7 +184,7 @@ export class HpBar {
       this.ticks10.renderOrder = 22;
       this.group.add(this.ticks10);
     }
-    const g100 = use10 ? null : tickGeo(m, 100, this.baseWidth, px * 2);
+    const g100 = use10 ? null : tickGeo(m, m > 1000 ? 1000 : 100, this.baseWidth, px * 2);
     if (g100?.getIndex()) {
       this.ticks100 = new THREE.Mesh(g100, tick100Mat);
       // Slightly taller for "big" 100hp marks.

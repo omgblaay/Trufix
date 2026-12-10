@@ -1106,6 +1106,7 @@ export class Game implements GmHost {
     this.moveLead.lerp(v2.set(mx * 1.2, 0, mz * 1.2), 1 - Math.exp(-dt * 3));
 
     p.dashCd -= dt;
+    p.bulwarkCd -= dt;
     if ((inp.consume(' ') || inp.consume('shift')) && p.dashCd <= 0) {
       if (ml > 0) p.dashDir.set(mx, 0, mz); else p.dashDir.copy(p.aim);
       p.dashTimer = 0.18;
@@ -1362,7 +1363,11 @@ export class Game implements GmHost {
     const passive = opts.src && !opts.spell ? opts.src : null;
     let dmg = amount * (e.sunderT > 0 ? 1 + 0.05 * e.sunder : 1);
     if (passive) dmg *= this.spells.hitMult(e, passive);
-    const crit = opts.crit || (!opts.noCrit && this.rng.chance(p.stats.critChance));
+    // Executioner: finishing blows land harder (procs and burns too, so it closes out bosses).
+    if (p.items.executioner && e.hp < e.maxHp * 0.3) dmg *= 1 + 0.6 * p.items.executioner;
+    // Deadeye: every Nth proc-able hit is a sure crit; more copies shorten the count (5, 4, 3).
+    const sure = !opts.noProc && !opts.noCrit && p.items.deadeye > 0 && ++p.hitCountDeadeye % Math.max(3, 6 - p.items.deadeye) === 0;
+    const crit = opts.crit || sure || (!opts.noCrit && this.rng.chance(p.stats.critChance));
     if (crit) dmg *= p.stats.critMult;
     // HP actually removed: overkill must not feed lifesteal.
     const dealt = Math.min(dmg, Math.max(0, e.hp));
@@ -1388,6 +1393,10 @@ export class Game implements GmHost {
         e.burnDps = Math.max(e.burnDps, 5 * p.items.ember * p.stats.damageMult * this.procScale);
       }
       if (p.items.storm && ++p.hitCount % 10 === 0) this.chainLightning(e, 3, 15 * p.items.storm * p.stats.damageMult * this.procScale);
+      if (p.items.frostbite && !e.dead && this.rng.chance(Math.min(1, 0.25 * p.items.frostbite))) {
+        // Bosses are only slowed half as much.
+        this.spells.chill(e, 2, e.def.boss ? 0.8 : 0.6);
+      }
     }
     if (passive) this.spells.onHit(e, passive, dmg, dealt);
     if (e.hp <= 0 && this.lab && this.labImmortal) e.hp = e.maxHp;
@@ -1488,6 +1497,13 @@ export class Game implements GmHost {
     if (this.state !== 'playing' || p.invuln > 0 || this.gmGod) return;
     amount = this.spells.playerHurt(amount, source);
     if (amount <= 0) return;
+    if (p.items.bulwark && p.bulwarkCd <= 0) {
+      p.bulwarkCd = 8 / p.items.bulwark;
+      p.invuln = 0.12;
+      this.fx.ring(p.pos.x, p.y, p.pos.z, 1.4, 0x8fdc8a, 0.25);
+      this.fx.number(v1.set(p.pos.x, p.y + 1.4, p.pos.z), 'Blocked', '#8fdc8a');
+      return;
+    }
     const dmg = Math.max(1, amount * armorTaken(p.stats.armor, amount));
     p.hp -= dmg;
     // Short on purpose: a long window throws away every other hit, so standing in a crowd stayed safe.

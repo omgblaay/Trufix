@@ -875,7 +875,7 @@ export class Spells {
     this.g.damageEnemy(e, dmg, dx, dz, { knock, color: '#' + w.color.toString(16).padStart(6, '0'), src: w, spell: true, crit });
   }
 
-  private chill(e: Enemy, t: number, mul: number): void {
+  chill(e: Enemy, t: number, mul: number): void {
     // Overlapping slows keep the strongest one still running.
     e.chillMul = e.chillT > 0 ? Math.min(e.chillMul, mul) : mul;
     e.chillT = Math.max(e.chillT, t);

@@ -954,7 +954,9 @@ export class Player {
     p.spread = lerp(p.spread, -0.07, run) + (melee ? 0.1 * k * run : 0);
     // Shoulders counter-rotate against the hips (−x shoulder forward while the −x leg is back);
     // aimed stances hold the weapon, so they only get a hint of it.
-    p.twist += Math.sin(ph) * run * (stance ? 0.07 : 0.38);
+    // The dragged greatsword counts as held too: its arm is locked to the blade, so a full
+    // sprinter's counter-swing would wrench the whole upper body ±20° every step.
+    p.twist += Math.sin(ph) * run * (stance ? 0.07 : lerp(0.38, 0.07, braceW));
     // Runner's lean from the hips (pitching the whole root would swing the legs back with it),
     // rocking further forward on each heavy push-off.
     p.hunch += run * (0.16 + 0.085 * Math.abs(Math.sin(ph - 0.25)));

@@ -136,17 +136,35 @@ kbd { font: inherit; font-size: 11px; color: var(--ink); padding: 0 5px; border:
 #stage-pips i.now { background: var(--seam); box-shadow: 0 0 6px var(--seam), 0 0 14px var(--seam); border-color: transparent; }
 #stage-pips i.final, .stage-pips i.final { width: 18px; height: 18px; border-color: rgba(255, 90, 74, 0.6); }
 #foes { display: flex; align-items: center; gap: 10px; min-width: 84px; font-size: 30px; }
-#coins { position: absolute; top: 20px; right: 28px; display: flex; align-items: center; gap: 10px; font-family: var(--display); font-weight: 600; font-size: 30px; color: #e7d39a; }
+/* Every currency in one group, stacked in the top-right corner (a row would hit the centred stage bar on laptop widths):
+   run coins, the next chest's price (✓ / ✗ can afford), account diamonds and metal. */
+#wallet { position: absolute; top: 16px; right: 28px; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+#wallet > div { display: flex; align-items: center; gap: 8px; text-shadow: 0 1px 0 #000, 0 0 10px rgba(0, 0, 0, 0.8); }
+#wallet > div > span { display: grid; place-items: center; }
+#coins { color: #e7d39a; }
+#coins-icon { filter: drop-shadow(0 0 6px rgba(255, 200, 74, 0.45)); }
+#diamonds { color: #bff4ff; }
+#diamonds-icon { filter: drop-shadow(0 0 6px rgba(127, 233, 255, 0.5)); }
+#diamonds.gem-pop #diamonds-icon { animation: gem-shake 0.35s ease-out; }
+#metal { color: #dfe5f0; }
+#metal-icon { filter: drop-shadow(0 0 6px rgba(201, 211, 230, 0.4)); }
+#metal.gem-pop #metal-icon { animation: gem-shake 0.35s ease-out; }
+#chest-price { position: relative; padding: 3px 10px 3px 8px; border-radius: 4px; background: rgba(0, 0, 0, 0.45); border: 1px solid rgba(255, 255, 255, 0.08); transition: border-color 0.2s, background 0.2s; }
+#chest-price b { color: #c9c2b0; }
+#chest-mark { position: absolute; left: 22px; top: -4px; width: 16px; height: 16px; display: grid; place-items: center; border-radius: 50%; font: 800 11px/1 var(--display); font-style: normal; color: #fff; text-shadow: none; box-shadow: 0 0 0 2px #000; }
+#chest-price.no #chest-mark { background: #c8323c; }
+#chest-price.no #chest-icon { filter: grayscale(0.7) brightness(0.75); }
+#chest-price.ok { border-color: rgba(92, 255, 138, 0.45); background: rgba(30, 70, 40, 0.5); }
+#chest-price.ok #chest-mark { background: #2fae55; }
+#chest-price.ok b { color: #fff1bf; }
+#chest-price.ok #chest-icon { animation: gem-shake 0.35s ease-out; filter: drop-shadow(0 0 6px rgba(255, 200, 74, 0.7)); }
 #pickup-fly-layer { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
 .pickup-fly { position: absolute; left: 0; top: 0; display: grid; place-items: center; pointer-events: none; will-change: transform; }
 .pickup-fly.coin { filter: drop-shadow(0 0 8px rgba(255, 200, 74, 0.9)); }
 /* Matches the in-world XP orb (0x4fc3ff) and the bar's blue. */
 .pickup-fly.xp { width: 7px; height: 7px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #e6f7ff, #4fc3ff 45%, #1d6fd8); box-shadow: 0 0 6px 2px rgba(79, 195, 255, 1), 0 0 14px 4px rgba(47, 141, 255, 0.6); }
-#coins b.ready { color: #fff1bf; text-shadow: 0 0 8px #ffc84a; }
-#coins.gem-pop #coins-icon,
-#hp-coins.gem-pop #hp-coins-icon { animation: gem-shake 0.35s ease-out; }
-#coins.gem-pop #coins-text,
-#hp-coins.gem-pop #hp-coins-text { animation: gem-bump 0.35s ease-out; }
+#coins.gem-pop #coins-icon { animation: gem-shake 0.35s ease-out; }
+#coins.gem-pop #coins-text { animation: gem-bump 0.35s ease-out; }
 @keyframes gem-shake {
   0% { transform: translate(0,0) scale(1); filter: drop-shadow(0 0 0 #ffc84a); }
   20% { transform: translate(-2px, 1px) scale(1.25) rotate(-12deg); filter: drop-shadow(0 0 10px #ffc84a); }
@@ -195,14 +213,7 @@ kbd { font: inherit; font-size: 11px; color: var(--ink); padding: 0 5px; border:
 #hp-spell.empty #hp-spell-icon { opacity: 0.35; filter: grayscale(1); }
 #hp-spell.ready #hp-spell-icon { filter: drop-shadow(0 0 6px rgba(210,170,255,0.9)); }
 #hp-spell.ready::after { display: none; }
-#hp-coins { display: flex; align-items: center; gap: 8px; min-width: 74px; padding-bottom: 2px; font: 700 24px/1 var(--display); color: #ffe8a8; text-shadow: 0 1px 0 #000, 0 0 10px rgba(0,0,0,0.8); }
-#hp-coins-icon { display: grid; place-items: center; filter: drop-shadow(0 0 6px rgba(255,200,74,0.45)); }
-#hp-coins b { min-width: 20px; }
-#hp-diamonds { display: flex; align-items: center; gap: 6px; padding-bottom: 2px; font: 700 20px/1 var(--display); color: #bff4ff; text-shadow: 0 1px 0 #000, 0 0 10px rgba(0,0,0,0.8); }
-#hp-diamonds-icon { display: grid; place-items: center; filter: drop-shadow(0 0 6px rgba(127,233,255,0.5)); }
-#hp-diamonds.gem-pop #hp-diamonds-icon { animation: gem-shake 0.35s ease-out; }
 .pickup-fly.diamond { filter: drop-shadow(0 0 8px rgba(127, 233, 255, 0.9)); }
-#hp-coins b.ready { color: #fff6cf; text-shadow: 0 0 10px rgba(255,200,74,0.9); }
 /* A soft band of light sweeping along a fill; shared by HP and XP. */
 .shine::after { content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 40%; background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.35) 50%, transparent); animation: shine 2.8s ease-in-out infinite; }
 #hp-fill.shine::after { opacity: 0.45; }
@@ -220,9 +231,12 @@ kbd { font: inherit; font-size: 11px; color: var(--ink); padding: 0 5px; border:
 #spell kbd { font-size: 13px; }
 
 /* Character sheet: right edge, between the top gradient and the dash meter. Reads, never blocks clicks. */
-#sheet { position: absolute; right: 20px; top: 84px; bottom: 120px; width: 260px; overflow: hidden; display: flex; flex-direction: column; gap: 5px; padding: 12px 14px; background: rgba(0, 0, 0, 0.55); border: 1px solid rgba(255, 207, 90, 0.12); border-radius: 4px; font-size: 14px; }
-#sheet h3 { margin-top: 8px; font: 600 13px/1 var(--display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--seam); opacity: 0.8; }
-#sheet h3:first-child { margin-top: 0; }
+/* Right column: three separate cards (Stats, Weapons, Buffs) that hug their content instead of one full-height slab.
+   Only the Buffs card grows/scrolls when the list gets long. */
+#sheet { position: absolute; right: 20px; top: 170px; max-height: calc(100% - 290px); width: 260px; display: flex; flex-direction: column; gap: 10px; font-size: 14px; pointer-events: none; }
+.sheet-card { flex: none; display: flex; flex-direction: column; gap: 5px; padding: 10px 14px 12px; background: rgba(0, 0, 0, 0.55); border: 1px solid rgba(255, 207, 90, 0.12); border-radius: 4px; }
+.sheet-card.buffs { flex: 0 1 auto; min-height: 0; overflow: hidden; -webkit-mask-image: linear-gradient(#000 calc(100% - 18px), transparent); mask-image: linear-gradient(#000 calc(100% - 18px), transparent); }
+#sheet h3 { margin: 0 0 3px; font: 600 13px/1 var(--display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--seam); opacity: 0.8; }
 .s-row { display: flex; align-items: center; gap: 8px; min-height: 24px; color: #aeb5bb; white-space: nowrap; }
 .s-row .px { flex: none; }
 .s-row span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -335,30 +349,27 @@ h2.section { font-size: 14px; letter-spacing: 0.09em; text-transform: uppercase;
 .menu-foot { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-top: clamp(8px, 1.5vh, 14px); border-top: 1px solid rgba(255, 255, 255, 0.06); }
 @media (max-width: 900px) { .menu-foot { flex-direction: column-reverse; } }
 
-/* The one call to action: a solid slab of light. */
-.descend { padding: 10px 52px; font-size: 22px; color: #fff; background: #000;
-  /* Hard and angular: chamfered top-left / bottom-right corners, a 2px black frame (the button's own
-     background showing round the ::before face), no rounding, no glow, no soft shadow. */
-  --cut: 12px;
+/* The one call to action: a gold key cap on a darker amber base, chamfered top-left / bottom-right.
+   The button's own background is the base (its lower --depth px show under the face); ::before is the face.
+   Dark ink on gold, no stroke: one contrast system, legible at small sizes. Pressing sinks the face into the base. */
+.descend { --cut: 12px; --depth: 5px;
+  padding: 10px 52px calc(10px + var(--depth)); font-size: 22px; color: #1c1100; background: #7a4b00;
   clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
-  /* White letters with a black border (stroke under the fill, so it grows outward) and a sharp 3px drop. */
-  -webkit-text-stroke: 4px #000; paint-order: stroke fill;
-  text-shadow: 3px 3px 0 #000; transition: filter 0.1s, transform 0.06s; }
-/* The yellow metal face: corner-to-corner gradient with a hard reflection break, fine diagonal scratches,
-   a thin light top edge and a dark bottom edge. */
+  text-shadow: 0 1px 0 rgba(255, 244, 200, 0.55);
+  transition: filter 0.12s, padding 0.06s; }
 .descend::before {
-  content: ''; position: absolute; inset: 2px; z-index: -1;
-  clip-path: polygon(calc(var(--cut) - 1px) 0, 100% 0, 100% calc(100% - var(--cut) + 1px), calc(100% - var(--cut) + 1px) 100%, 0 100%, 0 calc(var(--cut) - 1px));
-  background:
-    repeating-linear-gradient(115deg, rgba(0, 0, 0, 0.07) 0 1px, transparent 1px 4px),
-    linear-gradient(to bottom right, #fff27a 0%, #ffd500 42%, #e2a600 42%, #ffcc00 64%, #a87300 100%);
-  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.55), inset 0 -3px 0 rgba(60, 30, 0, 0.45);
+  content: ''; position: absolute; inset: 0 0 var(--depth) 0; z-index: -1;
+  clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
+  background: linear-gradient(180deg, #ffe98a 0%, #ffd42a 45%, #ffc400 55%, #f0aa00 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.75), inset 0 -2px 0 rgba(140, 80, 0, 0.35);
+  transition: inset 0.06s;
 }
-.descend:hover { filter: brightness(1.12) contrast(1.05); }
-.descend:active { transform: translateY(1px); filter: brightness(0.92); }
-/* clip-path cuts off the global focus outline, so focus draws inside the frame instead. */
+.descend:hover { filter: brightness(1.08) saturate(1.05); }
+.descend:active { padding-top: calc(10px + var(--depth) - 2px); padding-bottom: 12px; filter: brightness(0.96); }
+.descend:active::before { inset: calc(var(--depth) - 2px) 0 2px 0; }
+/* clip-path cuts off the global focus outline, so focus draws inside the face instead. */
 .descend:focus-visible { outline: none; box-shadow: none; }
-.descend:focus-visible::before { box-shadow: inset 0 0 0 2px #fff, inset 0 -3px 0 rgba(60, 30, 0, 0.45); }
+.descend:focus-visible::before { box-shadow: inset 0 0 0 2px #1c1100, inset 0 0 0 4px #fff; }
 .keys { font-size: 12px; color: var(--dim); display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .keys kbd { margin-left: 8px; }
 .keys kbd:first-child { margin-left: 0; }
@@ -814,7 +825,7 @@ h2.won { color: var(--gold); text-shadow: 0 0 18px rgba(255, 207, 90, 0.5); }
 @media (pointer: coarse) and (max-height: 540px) {
   #hud-top, #hud-bottom, #radar { zoom: 0.62; }
   #hud-bottom { background: none; }
-  #bag, #dash, #momentum, #spell, #sheet { display: none; }
+  #bag, #dash, #momentum, #spell, #sheet, #toasts { display: none; }
   /* Edge pointers at the same 0.62 (zoom would also scale their translate, so resize them directly). */
   .edge-arrow .arr { width: 36px; height: 36px; margin: -18px 0 0 -18px; box-shadow: 0 0 0 2px color-mix(in srgb, var(--c) 60%, transparent), 0 0 10px color-mix(in srgb, var(--c) 40%, transparent); }
   .edge-arrow .arr .px { width: 22px; height: 22px; }
@@ -946,17 +957,16 @@ h1 { --tc-hi: #fff; --tc: #ffcf5a; filter: drop-shadow(0 0 14px rgba(255, 207, 9
 @keyframes text-glint { 0% { background-position: 100% 0, 0 0; } 18%, 100% { background-position: 0% 0, 0 0; } }
 
 /* ── HUD typography: the heavy logo face. It ships one weight, so never let the browser fake bold. ── */
-#map-text, #foes, #coins, #boss-name, #banner-title, #hp-lvl, #hp-text, #hp-coins, #hp-diamonds, #xp-text, #bag b, #cast-name {
+#map-text, #foes, #wallet b, #boss-name, #banner-title, #hp-lvl, #hp-text, #xp-text, #bag b, #cast-name {
   font-family: var(--logo); font-weight: 400; font-synthesis: none; letter-spacing: 0;
 }
 #map-text { font-size: clamp(13px, 1.3vw, 18px); white-space: nowrap; }
 #foes, #coins { font-size: 24px; }
+#chest-price, #diamonds, #metal { font-size: 20px; }
 #boss-name { font-size: 16px; }
 #banner-title { font-size: clamp(22px, 3.8vw, 40px); }
 #hp-lvl { font-size: 36px; }
 #hp-text { font-size: 17px; }
-#hp-coins { font-size: 19px; }
-#hp-diamonds { font-size: 16px; }
 #xp-row #xp-text { font-size: 11px; }
 
 @media (prefers-reduced-motion: reduce) {
@@ -975,7 +985,8 @@ h2.section { font-size: 12px; letter-spacing: 0.03em; }
 .tier b { font-size: 15px; }
 
 /* ── The Play (Descend) button: a wider, more aggressive slab with a quicker glint. ── */
-#start { --cut: 16px; padding: 12px 60px; letter-spacing: 0.02em; }
+#start { --cut: 16px; padding: 12px 60px calc(12px + var(--depth)); letter-spacing: 0.04em; }
+#start:active { padding-top: calc(12px + var(--depth) - 2px); padding-bottom: 14px; }
 #start::after { animation-duration: 2.8s; animation-delay: 0.5s; }
 
 /* ── Game logo: one line, esports-badge lettering, slanted. Three copies of the text stacked
@@ -1012,3 +1023,36 @@ h1.logo::after {
 #hover-tip b { display: block; font: 600 14px/1.2 var(--display); letter-spacing: 0.03em; color: #fff; }
 #hover-tip p { margin: 3px 0 0; opacity: 0.85; }
 #hover-tip p:first-letter { text-transform: uppercase; }
+
+/* ── Toasts (ui.toast): item picked up, health picked up, level up ──
+   Left column under the radar. Each card slides in, gets the end-title reflection (a skewed double light band,
+   same as .et-sweep, plus a thin glint over the title text like .et-glint), holds, then folds away. */
+#toasts { position: absolute; left: 28px; top: 244px; width: 290px; display: flex; flex-direction: column; gap: 8px; pointer-events: none; z-index: 3; }
+@media (max-height: 640px) { #toasts { top: 190px; } }
+.toast { --c: #d8dde3; --glint: rgba(255, 255, 255, 0.95); position: relative; display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; align-items: center; padding: 9px 12px 10px 10px; overflow: hidden; isolation: isolate;
+  background: linear-gradient(100deg, rgba(0, 0, 0, 0.82), rgba(0, 0, 0, 0.62)); border: 1px solid color-mix(in srgb, var(--c) 35%, transparent); border-left: 3px solid var(--c); border-radius: 3px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.55), 0 0 14px color-mix(in srgb, var(--c) 18%, transparent);
+  animation: toast-in 0.35s cubic-bezier(0.2, 1.3, 0.4, 1) both; }
+.toast.out { animation: toast-out 0.35s ease-in forwards; }
+@keyframes toast-in { from { opacity: 0; transform: translateX(-40px) scale(0.96); filter: brightness(2.2); } }
+@keyframes toast-out { to { opacity: 0; transform: translateX(-24px); margin-bottom: calc(-1 * var(--h, 60px) - 8px); } }
+.toast .t-ic { grid-row: span 3; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 3px; background: radial-gradient(circle, color-mix(in srgb, var(--c) 22%, transparent), transparent 70%); }
+.toast .t-title { position: relative; font: 700 15px/1.15 var(--display); letter-spacing: 0.03em; color: var(--c); text-shadow: 0 1px 0 #000; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.toast .t-sub { font: 600 11px/1.2 var(--display); letter-spacing: 0.07em; text-transform: uppercase; color: var(--dim); }
+.toast .t-lines { display: flex; flex-direction: column; gap: 1px; font-size: 12px; line-height: 1.3; color: #c9d0d6; }
+.toast .t-lines .pow { color: #ff8a2a; }
+/* The reflection: a skewed wide+thin band pair crossing the card (et-sweep), screen-blended. */
+.toast::after { content: ''; position: absolute; z-index: 2; top: -30%; bottom: -30%; left: 0; width: 70px; pointer-events: none; mix-blend-mode: screen;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.2) 20%, rgba(255, 255, 255, 0.28) 30%, rgba(255, 255, 255, 0.2) 40%, transparent 55%, transparent 68%, rgba(255, 255, 255, 0.3) 76%, transparent 84%);
+  transform: translateX(-120px) skewX(-22deg); animation: toast-sweep 0.8s 0.3s cubic-bezier(0.5, 0, 0.3, 1) both; }
+@keyframes toast-sweep { to { transform: translateX(360px) skewX(-22deg); } }
+/* The glint on the title glyphs (et-glint): same text, clipped, with two thin light bars passing twice. */
+.toast .t-title::after { content: attr(data-text); position: absolute; inset: 0; color: transparent; text-shadow: none; mix-blend-mode: screen;
+  background: linear-gradient(105deg, transparent 0 41%, var(--glint) 44%, transparent 47.5%, transparent 49%, var(--glint) 50.5%, transparent 52.5%) no-repeat; background-size: 300% 100%; background-position: 100% 0;
+  -webkit-background-clip: text; background-clip: text; animation: et-glint 0.7s 0.45s cubic-bezier(0.45, 0, 0.3, 1) both, et-glint 0.7s 1.35s cubic-bezier(0.45, 0, 0.3, 1) forwards; }
+.toast.heal { --c: #5cff8a; }
+.toast.level { --c: #ffd23f; }
+.toast.level .t-title { font-size: 18px; }
+.toast.bump .t-title { animation: toast-bump 0.3s ease-out; }
+@keyframes toast-bump { from { transform: scale(1.18); filter: brightness(1.8); } }
+@media (prefers-reduced-motion: reduce) { .toast, .toast::after, .toast .t-title::after { animation: none; } .toast::after { display: none; } }

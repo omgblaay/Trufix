@@ -289,6 +289,8 @@ export interface HudData {
   coins: number;
   /** Account diamonds (persist between runs). */
   diamonds: number;
+  /** Account metal (persists; only disenchanting adds it). */
+  metal: number;
   chestCost: number;
   /** Auras unlocked by maxed stat cards. */
   auras: AuraId[];
@@ -405,6 +407,9 @@ export class UI {
   private readonly gemsEl = el('coins');
   private readonly diaText = el('diamonds-text');
   private readonly diaEl = el('diamonds');
+  private readonly metalText = el('metal-text');
+  private readonly metalEl = el('metal');
+  private lastMetal = -1;
   private readonly chestPrice = el('chest-price');
   private readonly chestPriceText = el('chest-price-text');
   private readonly chestMark = el('chest-mark');
@@ -448,6 +453,9 @@ export class UI {
   private readonly bossFill = el('boss-fill');
   private readonly fadeEl = el('fade');
   private bannerT = 0;
+  /** Live toasts, newest last. `t` counts down in game time (paused while a screen covers the HUD). */
+  private readonly toastsEl = el('toasts');
+  private toastList: { node: HTMLElement; t: number; key?: string; amount: number }[] = [];
   private levelShown = false;
   private itemsKey = '';
   private progressKey = '';
@@ -456,8 +464,9 @@ export class UI {
     addEventListener('keydown', this.onMenuKey);
     el('dash-icon').innerHTML = icon('boot', '#8fb4ff', 30);
     el('coins-icon').innerHTML = icon('coin', '#ffc84a', 28);
-    el('chest-icon').innerHTML = icon('chest', undefined, 26);
+    el('chest-icon').innerHTML = icon('chest', '#d9a521', 26);
     el('diamonds-icon').innerHTML = icon('diamond', '#7fe9ff', 24);
+    el('metal-icon').innerHTML = icon('metal', '#c9d3e6', 24);
   }
 
   private hideScreens(): void {
@@ -489,6 +498,7 @@ export class UI {
     // A stage banner from a run just left would otherwise fade out over the menu.
     this.bannerT = 0;
     this.banner.classList.add('hidden');
+    this.clearToasts();
     this.hud.classList.add('hidden');
     this.menu.classList.remove('hidden');
     const tab = this.menuTab;
@@ -515,7 +525,7 @@ export class UI {
     this.menu.innerHTML = `
       <div class="menu-wrap">
         <header class="menu-head">
-          <h1 class="logo" data-text="Hack &amp; Slash">Hack &amp; Slash</h1>
+          <h1 class="logo" data-text="Trufix">Trufix</h1>
           <div class="menu-meta">
             <span class="inv-wallet">
               <span class="dia" title="Diamonds">${icon('diamond', '#7fe9ff', 18)}${wallet.diamonds}</span>
@@ -1003,6 +1013,14 @@ export class UI {
       this.diaEl.classList.add('gem-pop');
     }
     this.lastDia = dia;
+    // Metal never flies in (it only comes from disenchanting in the bag), so it shows as-is.
+    this.metalText.textContent = String(d.metal);
+    if (d.metal > this.lastMetal && this.lastMetal >= 0) {
+      this.metalEl.classList.remove('gem-pop');
+      void this.metalEl.offsetWidth;
+      this.metalEl.classList.add('gem-pop');
+    }
+    this.lastMetal = d.metal;
     const gems = Math.max(0, d.coins - this.gemsInFlight);
     // Affordability follows the shown count, so the ✓ flips when the last coin lands, not while it's still flying.
     const canOpen = gems >= d.chestCost;
@@ -1150,6 +1168,99 @@ export class UI {
     void this.banner.offsetWidth; // restart CSS animation
     this.banner.classList.add('show');
     this.bannerT = dur;
+  }
+
+  // ─── Toasts ────────────────────────────────────────────────
+  private static readonly MAX_TOASTS = 3;
+  private static readonly TOAST_TIME = 3.4;
+
+  /** Gear walked over: name in its rarity colour, kind, where it went and its stat lines. */
+  toastItem(it: Item, equipped: boolean): void {
+    const lines = itemLines(it).slice(0, 4).map((l) => `<span>${l}</span>`);
+    if (it.power) lines.push(`<span class="pow">${POWERS[it.power].name}</span>`);
+    this.pushToast('item', {
+      color: LOOT_COLOR[it.rarity],
+      icon: itemIcon(it, 32),
+      title: it.name,
+      sub: `${itemKind(it)} · ${equipped ? 'equipped' : 'to bag'}`,
+      lines: lines.join(''),
+    }, it.rarity === 'common' ? 2.6 : UI.TOAST_TIME);
+  }
+
+  /**
+   * Health orb taken. Orbs come in bursts, so a heal toast that is still up absorbs the next one
+   * (running total, timer refreshed) instead of stacking a column of "+8 health".
+   */
+  toastHeal(amount: number, hp: number, maxHp: number): void {
+    const live = this.toastList.find((x) => x.key === 'heal' && !x.node.classList.contains('out'));
+    if (amount < 0.5 && !live) return; // orb taken at full health: nothing to report
+    const total = Math.round((live?.amount ?? 0) + amount);
+    const title = `+${total} health`;
+    const sub = `${Math.ceil(hp)} / ${Math.round(maxHp)} HP`;
+    if (live) {
+      live.amount += amount;
+      live.t = 2.2;
+      const tt = live.node.querySelector<HTMLElement>('.t-title')!;
+      tt.textContent = title;
+      tt.dataset.text = title;
+      live.node.querySelector('.t-sub')!.textContent = sub;
+      live.node.classList.remove('bump');
+      void live.node.offsetWidth;
+      live.node.classList.add('bump');
+      return;
+    }
+    this.pushToast('heal', { icon: icon('heart', '#5cff8a', 28), title, sub }, 2.2, 'heal', amount);
+  }
+
+  toastLevel(level: number, hpGain: number): void {
+    this.pushToast('level', {
+      icon: icon('star', '#ffd23f', 30),
+      title: `Level ${level}`,
+      sub: 'Level up',
+      lines: hpGain > 0 ? `<span>+${Math.round(hpGain)} max HP, filled</span>` : '',
+    });
+  }
+
+  private pushToast(kind: 'item' | 'heal' | 'level', c: { icon: string; title: string; sub: string; lines?: string; color?: string }, dur = UI.TOAST_TIME, key?: string, amount = 0): void {
+    const node = document.createElement('div');
+    node.className = `toast ${kind}`;
+    if (c.color) node.style.setProperty('--c', c.color);
+    node.innerHTML = `<span class="t-ic">${c.icon}</span><b class="t-title"></b><span class="t-sub"></span>${c.lines ? `<span class="t-lines">${c.lines}</span>` : ''}`;
+    // textContent (not innerHTML) for names: item names are generated, but keep them out of the markup parser anyway.
+    const tt = node.querySelector<HTMLElement>('.t-title')!;
+    tt.textContent = c.title;
+    tt.dataset.text = c.title;
+    node.querySelector('.t-sub')!.textContent = c.sub;
+    this.toastsEl.appendChild(node);
+    this.toastList.push({ node, t: dur, key, amount });
+    // Too many at once: retire the oldest early rather than letting the column run down the screen.
+    const live = this.toastList.filter((x) => !x.node.classList.contains('out'));
+    for (const x of live.slice(0, Math.max(0, live.length - UI.MAX_TOASTS))) this.retireToast(x);
+  }
+
+  private retireToast(x: { node: HTMLElement; t: number }): void {
+    if (x.node.classList.contains('out')) return;
+    x.node.style.setProperty('--h', `${x.node.offsetHeight}px`); // lets the exit collapse its own height
+    x.node.classList.add('out');
+    x.t = 0.35;
+  }
+
+  private tickToasts(dt: number): void {
+    if (!this.toastList.length) return;
+    // Hold while a full screen covers the HUD, so nothing expires unseen behind the inventory or cards.
+    const covered = !this.invEl.classList.contains('hidden') || !this.pauseEl.classList.contains('hidden') || !this.cards.classList.contains('hidden');
+    if (covered) return;
+    for (const x of [...this.toastList]) {
+      x.t -= dt;
+      if (x.t > 0) continue;
+      if (!x.node.classList.contains('out')) this.retireToast(x);
+      else { x.node.remove(); this.toastList.splice(this.toastList.indexOf(x), 1); }
+    }
+  }
+
+  clearToasts(): void {
+    for (const x of this.toastList) x.node.remove();
+    this.toastList = [];
   }
 
   // ─── Edge pointers (off-screen targets) ────────────────────
@@ -1542,6 +1653,7 @@ export class UI {
       this.bannerT -= dt;
       if (this.bannerT <= 0) this.banner.classList.add('hidden');
     }
+    this.tickToasts(dt);
     // Drain the green fill smoothly toward real HP (no jump on hit).
     if (this.hpDisplay > this.hpTarget + 1e-4) {
       const step = Math.max(0.25 * dt, (this.hpDisplay - this.hpTarget) * dt * 6);

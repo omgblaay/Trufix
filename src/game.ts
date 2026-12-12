@@ -2212,8 +2212,13 @@ export class Game implements GmHost {
       else this.addCurrency({ metal: 0, diamonds: pk.value });
     }
     else {
+      const before = p.hp;
       p.heal(pk.value);
-      if (show) this.fx.number(v1.set(p.pos.x, p.y + 1.4, p.pos.z), `+${Math.round(pk.value)}`, '#5cff8a');
+      if (show) {
+        this.fx.number(v1.set(p.pos.x, p.y + 1.4, p.pos.z), `+${Math.round(pk.value)}`, '#5cff8a');
+        // What actually landed (heal caps at max HP), so a full-health pickup doesn't claim "+20".
+        this.ui.toastHeal(p.hp - before, p.hp, p.stats.maxHp);
+      }
     }
   }
 
@@ -2278,10 +2283,12 @@ export class Game implements GmHost {
       if (!p.gear[it.slot]) {
         p.equip(it);
         this.fx.number(v1.set(p.pos.x, p.y + 1.7, p.pos.z), `Equipped ${it.name}`, color);
+        this.ui.toastItem(it, true);
       } else if (p.bag.length < BAG_SIZE) {
         p.bag.push(it);
         this.fx.number(v1.set(p.pos.x, p.y + 1.7, p.pos.z), it.name, color);
         this.ui.flashBag(p.bag.length);
+        this.ui.toastItem(it, false);
       } else {
         if (!g.warned) this.fx.number(v1.set(p.pos.x, p.y + 1.7, p.pos.z), 'Bag full (I)', '#ff8080');
         g.warned = true;
@@ -2746,8 +2753,10 @@ export class Game implements GmHost {
     while (p.xp >= xpToLevel(p.level)) {
       p.xp -= xpToLevel(p.level);
       p.level++;
-      p.hp += applyLevelGrowth(p.stats, p.level); // the new max HP comes filled, not empty
+      const gain = applyLevelGrowth(p.stats, p.level);
+      p.hp += gain; // the new max HP comes filled, not empty
       this.pendingLevelUps++;
+      this.ui.toastLevel(p.level, gain);
     }
   }
 
@@ -2759,7 +2768,7 @@ export class Game implements GmHost {
     const p = this.player;
     this.pendingLevelUps = 0;
     this.fx.burst(v1.set(p.pos.x, p.y + 0.6, p.pos.z), 0xffd23f, 20, 4, 0.6);
-    this.fx.number(v1.set(p.pos.x, p.y + 1.6, p.pos.z), `Level ${p.level}`, '#ffd23f');
+    // No floating "Level N" here: the level-up toast (ui.toastLevel, fired in gainXp) names the level.
     this.ui.popLevel();
   }
 
@@ -2826,6 +2835,7 @@ export class Game implements GmHost {
       timeLeft: Math.max(0, this.stage.waveTime - this.stageT),
       coins: this.coins,
       diamonds: this.meta.diamonds,
+      metal: this.meta.metal,
       chestCost: this.nextChestCost,
       auras: [...this.auras.active],
       resonance: this.setFx.resonant.flatMap((r, i) => (r ? [i] : [])),

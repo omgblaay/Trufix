@@ -36,6 +36,7 @@ const HUD_TIPS: Record<string, Tip> = {
   coins: { name: 'Coins', desc: 'Run currency for opening chests. Lost when the run ends.', color: '#ffc84a' },
   'chest-price': { name: 'Next chest', desc: 'What the next chest costs. ✓: you can open one now. Each chest opened raises the price.', color: '#ffc84a' },
   diamonds: { name: 'Diamonds', desc: 'Account currency, kept between runs. Spend them at the forge in camp.', color: '#7fe9ff' },
+  metal: { name: 'Metal', desc: 'Account currency, kept between runs. Only disenchanting gear gives it. Spend it at the forge in camp.', color: '#c9d3e6' },
   'hp-spell': { name: 'Spell', desc: 'Your active spell. Cast with RMB or Q.', color: '#e4c8ff' },
   spell: { name: 'Spell cooldown', desc: 'Ready when the bar is full. Cast with RMB or Q.', color: '#e4c8ff' },
   bag: { name: 'Bag', desc: 'Gear picked up this run. Open with I or Tab; a full bag leaves drops on the floor.' },

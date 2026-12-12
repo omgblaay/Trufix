@@ -403,12 +403,13 @@ export class UI {
   private readonly foesText = el('foes-text');
   private readonly gemsText = el('coins-text');
   private readonly gemsEl = el('coins');
-  private readonly hpDiaText = el('hp-diamonds-text');
-  private readonly hpDiaEl = el('hp-diamonds');
+  private readonly diaText = el('diamonds-text');
+  private readonly diaEl = el('diamonds');
+  private readonly chestPrice = el('chest-price');
+  private readonly chestPriceText = el('chest-price-text');
+  private readonly chestMark = el('chest-mark');
   private diaInFlight = 0;
   private lastDia = -1;
-  private readonly hpGemsText = el('hp-coins-text');
-  private readonly hpGemsEl = el('hp-coins');
   private lastGems = -1;
   /** Coins already counted by the game but still flying to the HUD (not shown yet). */
   private gemsInFlight = 0;
@@ -454,9 +455,9 @@ export class UI {
   constructor() {
     addEventListener('keydown', this.onMenuKey);
     el('dash-icon').innerHTML = icon('boot', '#8fb4ff', 30);
-    el('coins-icon').innerHTML = icon('coin', '#ffc84a', 32);
-    el('hp-coins-icon').innerHTML = icon('coin', '#ffc84a', 24);
-    el('hp-diamonds-icon').innerHTML = icon('diamond', '#7fe9ff', 20);
+    el('coins-icon').innerHTML = icon('coin', '#ffc84a', 28);
+    el('chest-icon').innerHTML = icon('chest', undefined, 26);
+    el('diamonds-icon').innerHTML = icon('diamond', '#7fe9ff', 24);
   }
 
   private hideScreens(): void {
@@ -995,27 +996,28 @@ export class UI {
       : '';
     // Hold back coins/diamonds that are still flying, so the counter ticks up when each one lands.
     const dia = Math.max(0, d.diamonds - this.diaInFlight);
-    this.hpDiaText.textContent = String(dia);
+    this.diaText.textContent = String(dia);
     if (dia > this.lastDia && this.lastDia >= 0) {
-      this.hpDiaEl.classList.remove('gem-pop');
-      void this.hpDiaEl.offsetWidth;
-      this.hpDiaEl.classList.add('gem-pop');
+      this.diaEl.classList.remove('gem-pop');
+      void this.diaEl.offsetWidth;
+      this.diaEl.classList.add('gem-pop');
     }
     this.lastDia = dia;
     const gems = Math.max(0, d.coins - this.gemsInFlight);
-    const gemsLabel = `${gems}/${d.chestCost}`;
-    this.gemsText.textContent = gemsLabel;
-    this.gemsText.classList.toggle('ready', d.coins >= d.chestCost);
-    this.hpGemsText.textContent = String(gems);
-    this.hpGemsText.classList.toggle('ready', d.coins >= d.chestCost);
-    this.hpGemsEl.title = `Coins: ${d.coins} (next chest ${d.chestCost})`;
+    // Affordability follows the shown count, so the ✓ flips when the last coin lands, not while it's still flying.
+    const canOpen = gems >= d.chestCost;
+    this.gemsText.textContent = String(gems);
+    this.chestPriceText.textContent = String(d.chestCost);
+    if (this.chestPrice.classList.contains('ok') !== canOpen) {
+      this.chestPrice.classList.toggle('ok', canOpen);
+      this.chestPrice.classList.toggle('no', !canOpen);
+      this.chestMark.textContent = canOpen ? '✓' : '✗';
+    }
+    this.chestPrice.title = canOpen ? `You can open a chest (${d.chestCost} coins)` : `${d.chestCost - gems} more coins to open a chest`;
     if (gems > this.lastGems && this.lastGems >= 0) {
       this.gemsEl.classList.remove('gem-pop');
-      this.hpGemsEl.classList.remove('gem-pop');
-      // restart animation
-      void this.gemsEl.offsetWidth;
+      void this.gemsEl.offsetWidth; // restart animation
       this.gemsEl.classList.add('gem-pop');
-      this.hpGemsEl.classList.add('gem-pop');
     }
     this.lastGems = gems;
 
@@ -1064,7 +1066,7 @@ export class UI {
     if (this.flyLayer.childElementCount >= UI.MAX_FLYING) return;
     const target = (): [number, number] | null => {
       if (kind !== 'xp') {
-        const r = (kind === 'coin' ? [this.gemsEl, this.hpGemsEl] : [this.hpDiaEl])
+        const r = (kind === 'coin' ? [this.gemsEl] : [this.diaEl])
           .map((e) => e.querySelector('span')!.getBoundingClientRect())
           .find((rr) => rr.width > 0);
         return r ? [r.left + r.width / 2, r.top + r.height / 2] : null;

@@ -33,9 +33,9 @@ const HUD_TIPS: Record<string, Tip> = {
   'hp-lvl': { name: 'Level', desc: 'Your level this run. Every level-up offers a card pick.', color: '#ffcf5a' },
   hp: { name: 'Health', desc: 'Hit 0 and the run ends. Red orbs and green totems heal.', color: '#ff4d6d' },
   'lvl-bar': { name: 'Experience', desc: 'Fills from blue orbs foes drop. Full bar: level up.', color: '#4fc3ff' },
-  'hp-coins': { name: 'Coins', desc: 'Run currency. Walk over a locked chest to spend them. Lost when the run ends.', color: '#ffc84a' },
-  coins: { name: 'Coins / next chest', desc: 'Coins you hold and what the next locked chest costs. Each chest opened raises the price.', color: '#ffc84a' },
-  'hp-diamonds': { name: 'Diamonds', desc: 'Account currency, kept between runs. Spend them at the forge in camp.', color: '#7fe9ff' },
+  coins: { name: 'Coins', desc: 'Run currency for opening chests. Lost when the run ends.', color: '#ffc84a' },
+  'chest-price': { name: 'Next chest', desc: 'What the next chest costs. ✓: you can open one now. Each chest opened raises the price.', color: '#ffc84a' },
+  diamonds: { name: 'Diamonds', desc: 'Account currency, kept between runs. Spend them at the forge in camp.', color: '#7fe9ff' },
   'hp-spell': { name: 'Spell', desc: 'Your active spell. Cast with RMB or Q.', color: '#e4c8ff' },
   spell: { name: 'Spell cooldown', desc: 'Ready when the bar is full. Cast with RMB or Q.', color: '#e4c8ff' },
   bag: { name: 'Bag', desc: 'Gear picked up this run. Open with I or Tab; a full bag leaves drops on the floor.' },
@@ -116,7 +116,7 @@ export class HoverTip {
   private hudTip(e: HTMLElement): Tip {
     const base = HUD_TIPS[e.id];
     if (!base) return { name: e.title }; // sheet rows etc.: the title already says it all
-    // Live detail from the element's title, when it adds something (hp-coins: "Coins: 5 (next chest 10)").
+    // Live detail from the element's title, when it adds something (chest-price: "3 more coins to open a chest").
     return e.title && e.title !== base.name ? { ...base, desc: `${base.desc ?? ''}\n${e.title}`.trim() } : base;
   }
 

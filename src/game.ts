@@ -854,13 +854,20 @@ export class Game implements GmHost {
 
   private startStage(): void {
     this.clearEntities();
-    if (this.world) { this.scene.remove(this.world.group); this.world.dispose(); }
+    const prev = this.world;
+    if (prev) this.scene.remove(prev.group);
     const s = this.stageIndex, lvl = this.level;
     // Progress through the level list, in steps of four levels: worlds grow and foes speed up a little.
     const m = Math.floor((lvl.id - 1) / 4);
     this.world = new World(MAP_SIZE + Math.min(m * 2, 8) + s, this.rng.int(1, 1e9), mixBiomes(lvl.biome));
     this.scene.add(this.world.group);
     this.applyBiomeLight(this.world.biomes[0]);
+    if (prev) {
+      // Three.js frees a WebGL program once no material uses it. Bind the new world's materials
+      // first, while the old ones still hold the shared programs, so the stage doesn't recompile them.
+      this.renderer.compile(this.scene, this.camera);
+      prev.dispose();
+    }
 
     this.player.pos.copy(this.world.spawn);
     this.player.y = this.world.spawn.y;

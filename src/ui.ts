@@ -1,5 +1,13 @@
 import { armorTaken, ENEMIES, STAGES_PER_LEVEL } from './config';
-import { LEVELS, DIFFICULTIES, levelOpen, difficultyOpen, levelPower, type LevelClears } from './levels';
+import { LEVELS, DIFFICULTIES, levelOpen, difficultyOpen, levelPower, crowdCap, type LevelClears } from './levels';
+import { BIOMES, mixName, type BiomeMix } from './biomes';
+
+/** A level's biome icon; a mix shows both, the second tucked behind the first's corner. */
+function biomeBadge(mix: BiomeMix, size: number): string {
+  const a = BIOMES[mix.a], b = mix.b ? BIOMES[mix.b] : null;
+  return `<span class="biome ${b ? 'mix' : ''}" style="--bs:${size}px" title="${mixName(mix)}">`
+    + `<i>${icon(a.icon, a.tint, size)}</i>${b ? `<i>${icon(b.icon, b.tint, size)}</i>` : ''}</span>`;
+}
 import { WEAPONS, WEAPON_MAX_LEVEL, WEAPON_MILESTONES, weaponLevelDamage, type WeaponId } from './config';
 import { TALENTS, accountLevel, talentPoints, type Meta, type TalentId } from './meta';
 import { CARDS, WEAPON_UP_PREFIX, spellCardWeapon, type CardDef } from './cards';
@@ -7,9 +15,10 @@ import { SPELL_BY_ID } from './spells';
 import { icon, type IconName } from './icons';
 import { BAG_SIZE, type Player, type Stats } from './player';
 import { SLOTS, SLOT_NAME, AFFIXES, type StatKey, RARITY_COLOR as LOOT_COLOR, POWERS, disenchantYield, upgradeCost, enchantCost, temperCost, setStatus, itemLines, WEAPON_MAX_TIER, type Cost, compareItems, type Item, type Slot } from './loot';
-import { SETS, pieceStats, type SetSlot } from './sets';
+import { SETS, RESONANCE_DAMAGE, pieceStats, type SetSlot } from './sets';
 import { AURA_INFO, type AuraId } from './auras';
 import { HeroPreview } from './heroPreview';
+import { hpTickScale, applyHpTicks } from './hpTicks';
 
 /** Icon per gear slot; weapons use their own weapon icon. */
 const SLOT_GLYPH: Record<Exclude<Slot, 'weapon'>, IconName> = { helm: 'helm', chest: 'armor', gloves: 'fist', boots: 'boot', amulet: 'amulet', ring: 'ring' };
@@ -106,6 +115,24 @@ const CONTROLS: [string, string][] = [
 ];
 
 /** Pixel icon for an item: weapons keep their own colours, armor and jewelry take the rarity colour. */
+/** Run summary under the end title: where it ended, stats, account XP and the two buttons. */
+export function gameOverHtml(d: GameOverData): string {
+  const mins = Math.floor(d.time / 60), secs = Math.floor(d.time % 60).toString().padStart(2, '0');
+  const depth = Array.from({ length: d.stages }, (_, i) => `<i class="${i <= d.stage ? 'done' : ''} ${i === d.stages - 1 ? 'final' : ''}"></i>`).join('');
+  return `
+    <div class="center-stack et-summary">
+      <div class="depth"><span>${d.where}</span><span class="stage-pips">${depth}</span></div>
+      <div class="stats">
+        <span title="Level">${icon('star', '#ffcf5a', 28)}<b>${d.level}</b></span>
+        <span title="Kills">${icon('skull', '#d8d2c8', 28)}<b>${d.kills}</b></span>
+        <span title="Time">${icon('clock', '#ffcf5a', 28)}<b>${mins}:${secs}</b></span>
+      </div>
+      <p class="gain">+${d.gained} account XP${d.newPoints > 0 ? `<br><em>Account level ${d.accountLevel}, ${d.newPoints} new talent point${d.newPoints > 1 ? 's' : ''}</em>` : ''}</p>
+      <button class="descend" id="retry">${d.won ? 'Play again' : 'Try again'}</button>
+      <button class="ghost" id="to-menu">Main menu</button>
+    </div>`;
+}
+
 export function itemIcon(it: Item, size: number): string {
   return it.slot === 'weapon' && it.weapon ? icon(it.weapon, undefined, size) : icon(SLOT_GLYPH[it.slot as Exclude<Slot, 'weapon'>], LOOT_COLOR[it.rarity], size);
 }
@@ -133,6 +160,7 @@ const CARD_ICON: Record<string, [IconName, string]> = {
   vamp: ['drop', '#ff3d5a'], regen: ['heart', '#4cd17a'], lode: ['magnet', '#a8ecff'],
   ember: ['flame', '#ff7a2f'], storm: ['bolt', '#7fe9ff'], thorns: ['shield', '#c792ff'],
   blood: ['drop', '#b8263c'], phoenix: ['feather', '#ff9a3c'], volatile: ['bomb', '#ff7a2f'],
+  slip: ['boot', '#7fe9ff'], jugg: ['shield', '#ffd23f'], rush: ['drop', '#ff7a9a'], glass: ['gem', '#ff4fd8'], front: ['bolt', '#ffd23f'],
   frostbite: ['gem', '#9fe3ff'], bulwark: ['shield', '#8fdc8a'], executioner: ['skull', '#ff6b6b'], deadeye: ['eye', '#ffcf5a'],
 };
 const TALENT_ICON: Record<TalentId, [IconName, string]> = {
@@ -264,7 +292,13 @@ export interface HudData {
   chestCost: number;
   /** Auras unlocked by maxed stat cards. */
   auras: AuraId[];
+  /** Sets resonating with the region underfoot (set ids). */
+  resonance: number[];
   dash: number;
+  /** Momentum 0..1 (momentum.ts). */
+  momentum: number;
+  /** Shrines charged this run: each one makes foes tougher. */
+  curses: number;
   /** Aimed weapon's active spell: name, 0..1 readiness, and weapon id for icon; or null before it has one. */
   spell: { name: string; ready: number; weapon: WeaponId } | null;
   /** Active spell cast/channel shown as a centered bar. */
@@ -284,7 +318,7 @@ export interface EdgePointer {
   angle: number;
   /** Distance in world units (rounded for display). */
   dist: number;
-  kind: 'heal' | 'chest' | 'boss' | 'portal';
+  kind: 'heal' | 'chest' | 'boss' | 'portal' | 'shrine';
   /** For chests: can the player afford it / is it free. */
   ready?: boolean;
   /** Boss tint: red for normal boss, white for elite-style (used only when kind='boss'). */
@@ -337,13 +371,13 @@ export class UI {
   private readonly bagEl = el('bag');
   private readonly bagText = el('bag-text');
   private bagShown = -1;
-  private readonly over = el('gameover');
   private readonly exitEl = el('exit');
   private readonly banner = el('banner');
   private readonly xpFill = el('xp-fill');
   private readonly xpText = el('xp-text');
   private readonly hpFill = el('hp-fill');
   private readonly hpTrail = el('hp-trail');
+  private readonly hpBar = el('hp');
   private readonly hpTicks = el('hp-ticks');
   private readonly hpTicks100 = el('hp-ticks100');
   private readonly hpLvl = el('hp-lvl');
@@ -352,6 +386,7 @@ export class UI {
   private lastXp = 0;
   private lastLevel = 0;
   private lastMaxHp = 0;
+  private lastHpBarPx = 0;
   private lastSpellIcon = '';
   /** Actual HP fraction (target for the green fill). */
   private hpTarget = 1;
@@ -391,6 +426,9 @@ export class UI {
   })();
   private readonly dash = el('dash');
   private readonly dashFill = el('dash-fill');
+  private readonly mom = el('momentum');
+  private readonly momFill = el('momentum-fill');
+  private readonly momText = el('momentum-text');
   private readonly spell = el('spell');
   private readonly pointers = el('pointers');
   private ptrPool: { root: HTMLDivElement; arr: HTMLDivElement; dist: HTMLDivElement; kind: string; ready: boolean }[] = [];
@@ -423,7 +461,7 @@ export class UI {
 
   private hideScreens(): void {
     this.heroPreview.detach();
-    for (const s of [this.menu, this.cards, this.pauseEl, this.over, this.exitEl]) s.classList.add('hidden');
+    for (const s of [this.menu, this.cards, this.pauseEl, this.exitEl]) s.classList.add('hidden');
   }
 
   showHud(): void {
@@ -463,7 +501,7 @@ export class UI {
     }));
     const tabs = MENU_TABS.map((t, i) => `
       <button class="menu-tab ${t.id === tab ? 'sel' : ''}" data-tab="${t.id}" role="tab" aria-selected="${t.id === tab}" title="${t.label} (${i + 1})">
-        ${icon(t.icon, t.id === tab ? '#a8ecff' : '#7d8593', 18)}<span>${t.label}</span>${badges[i] !== null ? `<i class="tab-badge">${badges[i]}</i>` : ''}
+        ${icon(t.icon, t.id === tab ? '#ffcf5a' : '#7d8593', 18)}<span>${t.label}</span>${badges[i] !== null ? `<i class="tab-badge">${badges[i]}</i>` : ''}
       </button>`).join('');
     const need = levelPower(loadout.levelId, loadout.difficulty);
     const lvl = LEVELS[loadout.levelId - 1];
@@ -476,7 +514,7 @@ export class UI {
     this.menu.innerHTML = `
       <div class="menu-wrap">
         <header class="menu-head">
-          <h1>Hack &amp; Slash</h1>
+          <h1 class="logo" data-text="Hack &amp; Slash">Hack &amp; Slash</h1>
           <div class="menu-meta">
             <span class="inv-wallet">
               <span class="dia" title="Diamonds">${icon('diamond', '#7fe9ff', 18)}${wallet.diamonds}</span>
@@ -493,7 +531,7 @@ export class UI {
         <div class="tab-body tab-${tab}" id="tab-body" role="tabpanel">${body}</div>
         <footer class="menu-foot">
           <div class="foot-sum">
-            <b>${lvl.id}. ${lvl.name} · ${DIFFICULTIES[loadout.difficulty - 1]}</b>
+            <b>${biomeBadge(lvl.biome, 18)} ${lvl.id}. ${lvl.name} · ${DIFFICULTIES[loadout.difficulty - 1]}</b>
             <small>Built for gear power ${need} · yours <em class="${loadout.gearPower + 2 < need ? 'low' : ''}">${loadout.gearPower}</em></small>
           </div>
           <button class="descend" id="start">Descend</button>
@@ -591,7 +629,8 @@ export class UI {
       return `<button class="lvl ${sel ? 'sel' : ''}" data-level="${l.id}" role="radio" aria-checked="${sel}" ${open ? '' : 'aria-disabled="true"'}
           title="${open ? `${l.name}: ${done ? `cleared up to ${DIFFICULTIES[done - 1]}` : 'not cleared yet'}` : `Locked: clear level ${l.id - 1} on Easy`}">
           <span class="lvl-no">${l.id}</span>
-          <span class="lvl-txt"><b>${open ? l.name : 'Locked'}</b><small>${open ? `${l.set.name}` : `Clear level ${l.id - 1} on Easy`}</small></span>
+          ${biomeBadge(l.biome, 22)}
+          <span class="lvl-txt"><b>${open ? l.name : 'Locked'}</b><small>${open ? `${mixName(l.biome)} · ${l.set.name}` : `Clear level ${l.id - 1} on Easy`}</small></span>
           <span class="lvl-pips">${open ? pips : '🔒'}</span>
         </button>`;
     }).join('');
@@ -643,13 +682,15 @@ export class UI {
         <nav class="lvl-list" role="radiogroup" aria-label="Level">${list}</nav>
         <section class="lvl-detail">
           <header class="lvl-head">
-            <h3 class="lvl-name"><small>Level ${l.id}${cleared ? ` · cleared up to ${DIFFICULTIES[cleared - 1]}` : ''}</small>${l.name}</h3>
+            <div class="lvl-title">${biomeBadge(l.biome, 44)}
+              <h3 class="lvl-name"><small>Level ${l.id} · ${mixName(l.biome)}${cleared ? ` · cleared up to ${DIFFICULTIES[cleared - 1]}` : ''}</small>${l.name}</h3>
+            </div>
             <button class="diff-btn ${loadout.gearPower + 2 < need ? 'hard' : ''}" data-open-modal="diff-modal" aria-haspopup="dialog">
               <small>Difficulty</small><b>${DIFFICULTIES[d - 1]}</b><span>Power ${need} ▾</span>
             </button>
           </header>
-          <div class="set-line"><h4>Drops from the ${l.set.name} set <em>${l.set.affinity}</em></h4><div class="set-cards">${cards}</div></div>
-          <p class="lvl-foes"><b>${l.mix.label}</b> · ${Math.round(l.stages[0].waveTime / 60 * 10) / 10} min of waves per stage</p>
+          <div class="set-line"><h4>${biomeBadge(l.set.biome, 16)} Drops from the ${l.set.name} set <em>${l.set.affinity}</em></h4><div class="set-cards">${cards}</div></div>
+          <p class="lvl-foes"><b>${l.mix.label}</b> · ${crowdCap(l, 0, 0)}–${crowdCap(l, l.stages.length - 1, 1)} foes at once, in packs of ${l.crowd.pack[0]}–${l.crowd.pack[1]} · ${Math.round(l.stages[0].waveTime / 60 * 10) / 10} min of waves per stage</p>
           <ol class="stage-list">${stageRow}</ol>
         </section>
       </div>
@@ -808,10 +849,11 @@ export class UI {
             <span><b>${set.pieces[s]}</b><small>${o ? `${o.worn ? 'Worn' : 'Owned'} · ilvl ${o.ilvl}` : `Level ${s === 'helm' || s === 'chest' || s === 'gloves' ? first : first + 1}`}</small></span>
           </div>`;
       }).join('');
-      const bonuses = st.bonuses.map((b) => `<li class="${b.on ? 'on' : ''}"><b>${b.need}</b>${b.text}</li>`).join('');
+      const bonuses = st.bonuses.map((b) => `<li class="${b.on ? 'on' : ''}"><b>${b.need}</b>${b.text}</li>`).join('')
+        + `<li class="res"><b>${biomeBadge(set.biome, 14)}</b>Resonance, with 2+ pieces in ${mixName(set.biome)}: +${Math.round(RESONANCE_DAMAGE * 100)}% damage and the 4-piece effect</li>`;
       return `
         <section class="set-panel ${st.count ? 'active' : ''}">
-          <header><h3>${set.name}</h3><small>${set.affinity === 'any' ? 'Any weapon' : `${set.affinity === 'ranged' ? 'Ranged' : set.affinity === 'nova' ? 'Pulse' : 'Melee'} weapons`} · levels ${first}–${first + 1}</small><span class="set-count">${st.count}/6</span></header>
+          <header><h3>${biomeBadge(set.biome, 20)} ${set.name}</h3><small>${mixName(set.biome)} · ${set.affinity === 'any' ? 'Any weapon' : `${set.affinity === 'ranged' ? 'Ranged' : set.affinity === 'nova' ? 'Pulse' : 'Melee'} weapons`} · levels ${first}–${first + 1}</small><span class="set-count">${st.count}/6</span></header>
           <div class="set-pieces">${pieces}</div>
           <ul class="set-bonuses">${bonuses}</ul>
         </section>`;
@@ -878,11 +920,12 @@ export class UI {
     const p = d.player;
     this.hpLvl.textContent = String(d.level);
     const hpFrac = Math.min(1, Math.max(0, p.hp / p.stats.maxHp));
-    if (p.stats.maxHp !== this.lastMaxHp) {
+    // Bar width follows the viewport (52vw), so re-pick the scale on resize too.
+    const barPx = this.hpBar.clientWidth;
+    if (p.stats.maxHp !== this.lastMaxHp || barPx !== this.lastHpBarPx) {
       this.lastMaxHp = p.stats.maxHp;
-      const minor = p.stats.maxHp > 1000 ? 100 : 10;
-      this.hpTicks.style.setProperty('--tick10', `${(minor / p.stats.maxHp) * 100}%`);
-      this.hpTicks100.style.setProperty('--tick100', `${((minor * 10) / p.stats.maxHp) * 100}%`);
+      this.lastHpBarPx = barPx;
+      applyHpTicks(this.hpTicks, this.hpTicks100, p.stats.maxHp, hpTickScale(p.stats.maxHp, barPx));
     }
     // Damage: green drains smoothly; white marks the lost chunk then drains after a short delay.
     if (hpFrac < this.hpTarget - 1e-4) {
@@ -898,6 +941,11 @@ export class UI {
     this.hpText.textContent = `${Math.max(0, Math.ceil(p.hp))} / ${Math.round(p.stats.maxHp)}`;
     this.dashFill.style.width = `${Math.min(1, d.dash) * 100}%`;
     this.dash.classList.toggle('ready', d.dash >= 1);
+    this.momFill.style.width = `${Math.min(1, d.momentum) * 100}%`;
+    this.mom.classList.toggle('full', d.momentum >= 0.95);
+    const curse = d.curses ? ` · curse ×${d.curses}` : '';
+    const momLabel = `${Math.round(d.momentum * 100)}%${curse}`;
+    if (this.momText.textContent !== momLabel) this.momText.textContent = momLabel;
     // Spell CD circle above HP: shows spell icon + cooldown sweep.
     const readyFrac = d.spell ? Math.max(0, Math.min(1, d.spell.ready)) : 0;
     const spellIconKey = d.spell?.weapon ?? '';
@@ -981,7 +1029,7 @@ export class UI {
     }
 
     const picks = (id: WeaponId) => Object.values(d.player.spellPicks.get(id) ?? {}).map((sid) => SPELL_BY_ID[sid].name);
-    const key = [...d.cards].map(([k, v]) => k + v).join() + d.weapons.map((w) => w.id + w.level + picks(w.id).join()).join() + d.auras.join();
+    const key = [...d.cards].map(([k, v]) => k + v).join() + d.weapons.map((w) => w.id + w.level + picks(w.id).join()).join() + d.auras.join() + '|' + d.resonance.join();
     if (key !== this.itemsKey) {
       this.itemsKey = key;
       this.sheetWeapons.innerHTML = d.weapons
@@ -1001,7 +1049,8 @@ export class UI {
           const max = def !== undefined && n >= def.maxStacks;
           return `<div class="s-row ${max ? 'max' : ''}" title="${def?.desc ?? ''}">${look.icon(20)}<span>${look.name}</span><b>${max ? 'MAX' : `${n}/${def?.maxStacks ?? n}`}</b></div>`;
         });
-      const buffs = [...auras, ...cards];
+      const res = d.resonance.map((id) => `<div class="s-row aura" title="+${Math.round(RESONANCE_DAMAGE * 100)}% damage; 4-piece effect active: ${SETS[id].effect}">${biomeBadge(SETS[id].biome, 20)}<span>${SETS[id].name}</span><b>Resonance</b></div>`);
+      const buffs = [...res, ...auras, ...cards];
       this.sheetBuffs.innerHTML = buffs.length ? buffs.join('') : '<div class="s-empty">None yet</div>';
     }
   }
@@ -1033,21 +1082,25 @@ export class UI {
     this.flyLayer.appendChild(node);
     if (kind === 'coin') this.gemsInFlight += value; else if (kind === 'diamond') this.diaInFlight += value; else this.xpInFlight += value;
     // Pop up and grow above the player, hold there (gently bobbing) so it reads, then glide in to the HUD.
-    const riseX = x + (Math.random() - 0.5) * 70;
-    const riseY = y - 70 - Math.random() * 30;
+    // Sizes below are tuned for a ~900px-tall window; a landscape phone is under half that, and the fixed-px
+    // pop (28px icon × 2.4) covered the hero. k shrinks size and travel together; the HUD on phones is zoomed
+    // to 0.62 too, so the glide still lands at roughly icon size.
+    const k = Math.min(1, Math.max(0.45, innerHeight / 900));
+    const riseX = x + (Math.random() - 0.5) * 70 * k;
+    const riseY = y - (70 + Math.random() * 30) * k;
     // XP orbs are tiny sparks: they only swell a little during the hold; diamonds get the big showy pop.
-    const big = kind === 'xp' ? 0.5 : 1;
+    const big = (kind === 'xp' ? 0.5 : 1) * k;
     const at = (px: number, py: number, sc: number, rot: number): Keyframe =>
       ({ transform: `translate(${px}px, ${py}px) translate(-50%, -50%) scale(${sc}) rotate(${rot}deg)` });
     const anim = node.animate([
       // Pop: ease-out with a little overshoot (~0.35s).
-      { ...at(x, y, 0.3, 0), opacity: 0, easing: 'cubic-bezier(0.2, 0.9, 0.3, 1.25)' },
+      { ...at(x, y, 0.3 * k, 0), opacity: 0, easing: 'cubic-bezier(0.2, 0.9, 0.3, 1.25)' },
       // Hold (~1.1s): stays big, bobs up and back down.
       { ...at(riseX, riseY, 2.4 * big, -10), opacity: 1, offset: 0.15, easing: 'ease-in-out' },
-      { ...at(riseX, riseY - 10, 2.25 * big, 6), opacity: 1, offset: 0.38, easing: 'ease-in-out' },
+      { ...at(riseX, riseY - 10 * k, 2.25 * big, 6), opacity: 1, offset: 0.38, easing: 'ease-in-out' },
       { ...at(riseX, riseY, 2.3 * big, -4), opacity: 1, offset: 0.62, easing: 'cubic-bezier(0.55, 0, 0.25, 1)' },
       // Glide (~0.9s): ease in-out to the HUD, shrinking to icon size.
-      { ...at(tx, ty, 1, 0), opacity: 1 },
+      { ...at(tx, ty, Math.max(k, 0.62), 0), opacity: 1 },
     ], { duration: 2300 + Math.random() * 200, delay: Math.random() * 150, fill: 'backwards' });
     // Re-aim when the glide starts: the HUD may have moved and the XP fill grown during the hold. The orb is
     // still at the hold point, so only the glide's end changes and nothing jumps.
@@ -1056,7 +1109,7 @@ export class UI {
       const t1 = target();
       if (!t1 || anim.playState !== 'running') return;
       const frames = (anim.effect as KeyframeEffect).getKeyframes();
-      frames[frames.length - 1] = { ...frames[frames.length - 1], ...at(t1[0], t1[1], 1, 0) };
+      frames[frames.length - 1] = { ...frames[frames.length - 1], ...at(t1[0], t1[1], Math.max(k, 0.62), 0) };
       (anim.effect as KeyframeEffect).setKeyframes(frames);
     }, delay + duration * 0.6);
     const land = (): void => {
@@ -1125,6 +1178,9 @@ export class UI {
         // Red for real boss, white for elite-marker usage (future-proof; currently bosses are red).
         color = d.bossTier === 'elite' ? '#f2f2f2' : '#ff5a4a';
         iconName = 'skull';
+      } else if (d.kind === 'shrine') {
+        color = '#c792ff'; // matches the radar's shrine blip
+        iconName = 'star';
       } else if (d.kind === 'portal') {
         color = '#7fe9ff'; // matches the radar's portal blip
         iconName = 'portal';
@@ -1425,7 +1481,7 @@ export class UI {
         ${it.power ? `<p class="inv-power"><b>${POWERS[it.power].name}</b> ${POWERS[it.power].desc}</p>` : ''}
         ${it.setId !== undefined ? (() => {
           const st = setStatus(it.setId, SLOTS.map((s) => p.gear[s]));
-          return `<h4 class="tip-set">${st.name} · ${st.count}/6 worn</h4>${st.bonuses.map((b) => `<div class="tip-bonus ${b.on ? 'on' : ''}">(${b.need}) ${b.text}</div>`).join('')}`;
+          return `<h4 class="tip-set">${biomeBadge(SETS[it.setId].biome, 14)} ${st.name} · ${st.count}/6 worn</h4>${st.bonuses.map((b) => `<div class="tip-bonus ${b.on ? 'on' : ''}">(${b.need}) ${b.text}</div>`).join('')}<div class="tip-bonus">In ${mixName(SETS[it.setId].biome)}, 2 pieces resonate: +${Math.round(RESONANCE_DAMAGE * 100)}% damage and the 4-piece effect</div>`;
         })() : ''}
         ${worn ? `<small class="tip-act">click to take off${camp && !it.basic ? ' · Forge tab: upgrade, enchant' : ''}</small>` : `
           <h4>vs. worn ${SLOT_NAME[it.slot].toLowerCase()}</h4>
@@ -1468,29 +1524,15 @@ export class UI {
     this.exitEl.classList.add('hidden');
   }
 
-  showGameOver(d: GameOverData, onRetry: () => void, onMenu: () => void): void {
-    const mins = Math.floor(d.time / 60), secs = Math.floor(d.time % 60).toString().padStart(2, '0');
-    const depth = Array.from({ length: d.stages }, (_, i) => `<i class="${i <= d.stage ? 'done' : ''} ${i === d.stages - 1 ? 'final' : ''}"></i>`).join('');
-    this.over.classList.remove('hidden');
-    this.over.innerHTML = `
-      <div class="center-stack">
-        <h2 class="${d.won ? 'won' : 'dead'}">${d.won ? 'Level cleared' : 'You fell'}</h2>
-        <div class="glow-rule ${d.won ? '' : 'red'}"></div>
-        <div class="depth"><span>${d.where}</span><span class="stage-pips">${depth}</span></div>
-        <div class="stats">
-          <span title="Level">${icon('star', '#ffcf5a', 28)}<b>${d.level}</b></span>
-          <span title="Kills">${icon('skull', '#d8d2c8', 28)}<b>${d.kills}</b></span>
-          <span title="Time">${icon('clock', '#a8ecff', 28)}<b>${mins}:${secs}</b></span>
-        </div>
-        <p class="gain">+${d.gained} account XP${d.newPoints > 0 ? `<br><em>Account level ${d.accountLevel}, ${d.newPoints} new talent point${d.newPoints > 1 ? 's' : ''}</em>` : ''}</p>
-        <button class="descend" id="retry">${d.won ? 'Play again' : 'Try again'}</button>
-        <button class="ghost" id="to-menu">Main menu</button>
-      </div>`;
-    this.over.onclick = (ev) => {
+  /** Fills the end-title panel (endTitle.ts) with the run summary; the VICTORY/DEFEAT word is the heading. */
+  showGameOver(host: HTMLElement, d: GameOverData, onRetry: () => void, onMenu: () => void): void {
+    host.innerHTML = gameOverHtml(d);
+    host.onclick = (ev) => {
       const t = ev.target as HTMLElement;
       if (t.closest('#retry')) onRetry();
       else if (t.closest('#to-menu')) onMenu();
     };
+    host.querySelector<HTMLButtonElement>('#retry')?.focus({ preventScroll: true });
   }
 
   update(dt: number): void {

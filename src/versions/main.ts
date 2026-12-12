@@ -6,7 +6,7 @@ import './versions.css';
 import * as THREE from 'three';
 import {
   VERSIONS, ASPECTS, HERO_ERAS, WEAPON_ERAS, WEAPON_INFO, MAP_ERAS, ENEMY_ERAS, ENEMY_KINDS, ENEMY_STATS, UI_TOKENS, HP_BARS,
-  MAP_PALETTES, MECHANICS_TABLE, FEATURED, ORDER, stateAt, vIndex, type VersionId, type Featured,
+  MAP_PALETTES, BIOME_PALETTES, MECHANICS_TABLE, FEATURED, ORDER, stateAt, vIndex, type VersionId, type Featured,
 } from './data';
 import { enemyV01, enemyCurrent, type EnemyView } from './enemies3d';
 import SHOTS from './shots.json';
@@ -33,7 +33,7 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.setScissorTest(true);
 
 const state = {
-  v: (new URLSearchParams(location.search).get('v') as VersionId) || 'v06',
+  v: (new URLSearchParams(location.search).get('v') as VersionId) || ORDER[ORDER.length - 1],
   moving: true,
   speed: 1,
   cam: 'three' as 'side' | 'three' | 'front',
@@ -43,7 +43,7 @@ const state = {
   /** Gallery: show every version's shots, or only the selected one's. */
   galleryAll: false,
 };
-if (vIndex(state.v) < 0) state.v = 'v06';
+if (vIndex(state.v) < 0) state.v = ORDER[ORDER.length - 1];
 
 // ─── Viewports ───────────────────────────────────────────────
 interface View {
@@ -213,17 +213,17 @@ function shell(): void {
     <header class="top">
       <div>
         <h1>Historia wersji</h1>
-        <p class="sub">Hack and Slash · proces projektowy odtworzony z logów sesji (9 grudnia 2026)</p>
+        <p class="sub">Trufix · proces projektowy odtworzony z logów sesji i commitów (9–11 grudnia 2026) · ${VERSIONS.length} wersji</p>
       </div>
       <label class="pick">
         <span>Wersja</span>
         <select id="ver">${VERSIONS.map((v) => `<option value="${v.id}">${v.label} · ${v.name}</option>`).join('')}</select>
       </label>
     </header>
-    <nav class="timeline" id="timeline">${VERSIONS.map((v) => `<button data-v="${v.id}"><b>${v.label}</b><span>${v.name}</span><em>${v.time}</em></button>`).join('')}</nav>
+    <nav class="timeline" id="timeline" style="--n:${VERSIONS.length}">${VERSIONS.map((v) => `<button data-v="${v.id}"><b>${v.label}</b><span>${v.name}</span><em>${v.day} gru · ${v.time}</em></button>`).join('')}</nav>
     <section id="overview"></section>
     <nav class="jump">${[['aspects', 'Aspekty'], ['s-hero', 'Bohater'], ['s-weapons', 'Bronie'], ['s-map', 'Mapa'], ['s-enemies', 'Przeciwnicy'], ['s-colors', 'Kolory'], ['s-hud', 'HUD'], ['s-mech', 'Mechaniki'], ['s-gallery', 'Galeria']].map(([id, n]) => `<a href="#${id}">${n}</a>`).join('')}</nav>
-    <section><h2>Co było w tej wersji</h2><p class="hint">Każdy aspekt ma maks. 4 etapy. Podświetlony etap obowiązywał w wybranej wersji.</p><div class="aspects" id="aspects"></div></section>
+    <section><h2>Co było w tej wersji</h2><p class="hint">Podświetlony etap obowiązywał w wybranej wersji. Aspekty, których jeszcze nie było, są wyszarzone.</p><div class="aspects" id="aspects"></div></section>
     <section id="s-hero">
       <h2>Model i ruch bohatera</h2>
       <p class="hint">Zamrożone moduły z każdej epoki (hero.ts / gait.ts), animowane tak, jak liczył je ówczesny player.ts. Bez broni.</p>
@@ -279,7 +279,7 @@ function shell(): void {
       <div class="gallery" id="gallery"></div>
     </section>
     <dialog id="lightbox"><img alt=""><p></p></dialog>
-    <footer>Źródło: transkrypty sesji Claude Code + kopie zapasowe plików (~/.claude/file-history). Repo nie ma commitów, więc część kodu pośredniego to rekonstrukcja — każdy etap podaje godzinę logu.</footer>
+    <footer>Źródło: transkrypty sesji Claude Code, kopie zapasowe plików (~/.claude/file-history) i commity 29df4f7–1d8ae8d. v0.1–v0.8 powstały przed pierwszym commitem, więc ich kod pośredni to rekonstrukcja; v1.0 to niezacommitowany stan z 11 grudnia. Każdy etap podaje godzinę logu albo commit.</footer>
   `;
 
   for (const el of app.querySelectorAll<HTMLElement>('[data-hero]')) views.push(heroView(el, HERO_BUILDERS[el.dataset.hero!]));
@@ -354,7 +354,7 @@ function renderWeaponPicker(): void {
 function renderEnemyPicker(): void {
   document.getElementById('epick')!.innerHTML =
     ENEMY_KINDS.map((k) => {
-      const r = ENEMY_STATS[1].rows[k];
+      const r = ENEMY_STATS[ENEMY_STATS.length - 1].rows[k];
       return `<button data-e="${k}" class="${k === state.enemy ? 'on' : ''}" style="--c:#${r.color.toString(16).padStart(6, '0')}"><i></i>${r.name}</button>`;
     }).join('') +
     `<span class="sep"></span><button data-elite class="${state.elite ? 'on' : ''}" title="Elity istnieją od v0.3">Elita (prawy widok)</button>`;
@@ -363,10 +363,10 @@ function renderEnemyPicker(): void {
   document.getElementById('estats')!.innerHTML = `
     <table class="stats"><thead><tr><th></th>${ENEMY_STATS.map((s) => `<th class="${s === at ? 'on' : ''}">${s.label}</th>`).join('')}</tr></thead>
     <tbody>${(['hp', 'dmg', 'speed'] as const).map((f) => `<tr><td>${{ hp: 'HP', dmg: 'Obrażenia', speed: 'Prędkość' }[f]}</td>${ENEMY_STATS.map((s) => {
-      const val = s.rows[k][f], prev = ENEMY_STATS[0].rows[k][f];
-      return `<td class="${s === at ? 'on' : ''}">${val}${s !== ENEMY_STATS[0] && val !== prev ? `<em>${val > prev ? '▲' : '▼'}</em>` : ''}</td>`;
+      const i = ENEMY_STATS.indexOf(s), val = s.rows[k][f], prev = i > 0 ? ENEMY_STATS[i - 1].rows[k][f] : val;
+      return `<td class="${s === at ? 'on' : ''}">${val}${val !== prev ? `<em>${val > prev ? '▲' : '▼'}</em>` : ''}</td>`;
     }).join('')}</tr>`).join('')}</tbody></table>
-    <p class="hint">${ENEMY_STATS[1].elite}. Między v0.1 a dziś bossowie urośli najbardziej (Warden 420 → 950 HP), zwykli wrogowie zostali prawie bez zmian — trudność rośnie liczbą wrogów i elitami.</p>`;
+    <p class="hint">${at.elite ?? 'Elit jeszcze nie ma (od v0.3).'}. Strzałki porównują z poprzednią kolumną. W v0.6 urośli bossowie (Warden 420 → 950 HP), w v0.8 obrażenia zwykłych wrogów (Grunt 10 → 15) — wcześniej gracz mógł stać 20 s w tłumie. Od v0.9 wszystko mnoży głębokość poziomu i trudność.</p>`;
 }
 
 /** A row of featured shots whose era state (past/active/future) follows the selected version. */
@@ -385,6 +385,8 @@ function renderColors(): void {
   const iv = vIndex(state.v);
   const curTok = UI_TOKENS.filter((t) => vIndex(t.since) <= iv).pop();
   const curBar = HP_BARS.filter((t) => vIndex(t.since) <= iv).pop();
+  const strip = (p: { bg: string; wall: string; floor: string; top: string; accent: string }) =>
+    (['bg', 'wall', 'floor', 'top', 'accent'] as const).map((k) => `<i style="background:${p[k]}" title="${k} ${p[k]}"></i>`).join('');
   const fill = (c: string[]) => (c.length === 2 ? `linear-gradient(${c[0]}, ${c[1]})` : c[0] ?? 'transparent');
   const sw = (s: { name: string; hex: string; note?: string }) => `<li><i style="background:${s.hex}"></i><b>${s.name}</b><code>${s.hex}</code>${s.note ? `<span>${s.note}</span>` : ''}</li>`;
   document.getElementById('colors')!.innerHTML = `
@@ -395,11 +397,14 @@ function renderColors(): void {
       <b>${VERSIONS[vIndex(b.since)].label} · ${b.title}</b>
       <div class="hp"><span>Gracz</span><i style="background:${fill(b.player)}"></i><code>${b.player.join(' → ')}</code></div>
       <div class="hp"><span>Wróg</span>${b.enemy.length ? `<i style="background:${fill(b.enemy)}"></i><code>${b.enemy.join(' → ')}</code>` : '<em>brak paska</em>'}</div>
+      ${b.ticks ? `<p class="ticks">Podziałka: ${b.ticks}</p>` : ''}
       ${b.why ? `<p class="why">${b.why}</p>` : ''}<p class="src">${b.source}</p></div>`).join('')}</div>
-    <h3 class="sub3">Palety map <span class="hint">— bez zmian od v0.1 (te same 4 biomy)</span></h3>
-    <div class="pals">${MAP_PALETTES.map((p) => `<div class="pal"><div class="strip">${(['bg', 'wall', 'floor', 'top', 'accent'] as const).map((k) => `<i style="background:${p[k]}" title="${k} ${p[k]}"></i>`).join('')}</div><b>${p.name}</b></div>`).join('')}</div>
-    <h3 class="sub3">Kolory wrogów <span class="hint">— bez zmian od v0.1</span></h3>
-    <ul class="sw inline">${ENEMY_KINDS.map((k) => { const r = ENEMY_STATS[1].rows[k]; return sw({ name: r.name, hex: `#${r.color.toString(16).padStart(6, '0')}` }); }).join('')}</ul>`;
+    <h3 class="sub3">Palety map v0.1–v0.9 <span class="hint">— 4 palety, losowane per etap</span></h3>
+    <div class="pals ${iv >= vIndex('v10') ? 'past' : 'active'}">${MAP_PALETTES.map((p) => `<div class="pal"><div class="strip">${strip(p)}</div><b>${p.name}</b></div>`).join('')}</div>
+    <h3 class="sub3">Biomy v1.0 <span class="hint">— 8 biomów, poziom ma jeden albo mieszankę dwóch; ikona przy nazwie poziomu</span></h3>
+    <div class="pals ${iv >= vIndex('v10') ? 'active' : 'future'}">${BIOME_PALETTES.map((p) => `<div class="pal"><div class="strip">${strip(p)}</div><b><i class="dot" style="background:${p.tint}"></i>${p.name}</b><span class="hint">ikona: ${p.icon}</span></div>`).join('')}</div>
+    <h3 class="sub3">Kolory wrogów <span class="hint">— bazowe bez zmian od v0.1; od v1.0 każdy biom przyciemnia/ubiera je po swojemu (enemyLooks.ts)</span></h3>
+    <ul class="sw inline">${ENEMY_KINDS.map((k) => { const r = ENEMY_STATS[0].rows[k]; return sw({ name: r.name, hex: `#${r.color.toString(16).padStart(6, '0')}` }); }).join('')}</ul>`;
 }
 
 function renderMechanics(): void {
@@ -422,7 +427,7 @@ function renderGallery(): void {
   const list = (SHOTS as { f: string; t: string; d: string; v: VersionId }[]).filter((s) => state.galleryAll || s.v === state.v);
   document.getElementById('gcount')!.textContent = `${list.length} zrzutów`;
   document.getElementById('gallery')!.innerHTML = list.map((s) => {
-    const cap = `${VERSIONS[vIndex(s.v)].label} · ${s.d === '10' ? '10 gru' : '9 gru'} ${s.t}`;
+    const cap = `${VERSIONS[vIndex(s.v)].label} · ${Number(s.d)} gru ${s.t}`;
     return `<figure data-shot="${s.f}" data-cap="${cap}"><img src="/history/shots/${s.f}" loading="lazy" alt=""><figcaption>${cap}</figcaption></figure>`;
   }).join('') || '<p class="hint">Brak zrzutów z tej wersji.</p>';
 }
@@ -441,14 +446,23 @@ function setVersion(v: VersionId): void {
   const changed = ASPECTS.filter((a) => a.states.some((s) => s.since === v));
   document.getElementById('overview')!.innerHTML = `
     <div class="hero-card">
-      <div class="lead"><b>${V.label}</b><h2>${V.name}</h2><em>${V.time}</em></div>
+      <div class="lead"><b>${V.label}</b><h2>${V.name}</h2><em>${V.day} grudnia · ${V.time}${V.commits ? ` · commity ${V.commits.join(', ')}` : vIndex(v) < vIndex('v09') ? ' · przed pierwszym commitem' : ' · niezacommitowane'}</em></div>
       <p>${V.summary}</p>
       ${changed.length ? `<div class="chips">${changed.map((a) => `<a href="#a-${a.id}">${a.name}</a>`).join('')}</div>` : ''}
       ${V.prompts.length ? `<ul class="prompts">${V.prompts.map((p) => `<li>„${esc(p)}”</li>`).join('')}</ul>` : '<p class="hint">Wersja startowa — powstała z jednego briefu, bez iteracji.</p>'}
     </div>`;
 
   document.getElementById('aspects')!.innerHTML = ASPECTS.map((a) => {
-    const cur = stateAt(a, v)!;
+    const cur = stateAt(a, v);
+    if (!cur) {
+      const first = a.states[0];
+      return `
+      <article id="a-${a.id}" class="absent">
+        <header><h3>${a.name}</h3><i class="badge dim">pojawi się w ${ver(first.since).label}</i></header>
+        <p class="hint">Tego aspektu jeszcze nie było w ${V.label}.</p>
+        <ol class="steps">${a.states.map((s) => `<li class="future"><b>${ver(s.since).label}</b>${s.title}</li>`).join('')}</ol>
+      </article>`;
+    }
     const isNew = cur.since === v;
     const steps = a.states
       .map((s) => {

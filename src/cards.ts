@@ -20,8 +20,16 @@ export interface CardDef {
   desc: string;
   /** Stacks multiply (×1.08 each) rather than add, so totals compound. */
   compound?: boolean;
+  /**
+   * Duo card (after Hades): offered only once the hero holds DUO_MIN_STACKS of both these cards.
+   * Its effect is wired in game.ts / momentum.ts by card id; apply() is usually empty.
+   */
+  requires?: [string, string];
   apply: (p: Player) => void;
 }
+
+/** Stacks of each parent card a duo needs before it can show up. */
+export const DUO_MIN_STACKS = 2;
 
 const RANGED: WeaponId[] = ['pistols', 'bow', 'shotgun', 'crossbow', 'fireball'];
 const MELEE: WeaponId[] = ['sword', 'pole', 'knives', 'axe', 'hammer'];
@@ -59,6 +67,12 @@ const CARD_SPECS: CardSpec[] = [
   { id: 'vamp', name: 'Vampiric', category: 'character', rarity: 'rare', desc: '+3% lifesteal. Max: Bat Swarm', apply: (p) => { p.stats.lifesteal += 0.03; } },
   { id: 'regen', name: 'Regeneration', category: 'character', rarity: 'rare', desc: '+1 HP per second', apply: (p) => { p.stats.regen += 1; } },
   // Items are gear now (loot.ts): their old effects live on as legendary powers.
+  // ── Duo (two cards fuse; most of them pay off at full momentum, see momentum.ts) ──
+  { id: 'slip', name: 'Slipstream', category: 'character', rarity: 'epic', requires: ['fleet', 'blink'], desc: 'Momentum builds 2× faster. A dash at full momentum refunds half its cooldown', apply: () => {} },
+  { id: 'jugg', name: 'Juggernaut', category: 'character', rarity: 'epic', requires: ['iron', 'vit'], desc: 'Hits no longer drain momentum. Up to +8 armor with momentum', apply: () => {} },
+  { id: 'rush', name: 'Blood Rush', category: 'character', rarity: 'epic', requires: ['vamp', 'regen'], desc: 'At full momentum, lifesteal ×2 and +2 HP per second', apply: () => {} },
+  { id: 'glass', name: 'Glass Edge', category: 'weapon', rarity: 'epic', requires: ['keen', 'honed'], desc: 'At full momentum, crits deal +60% more damage', apply: () => {} },
+  { id: 'front', name: 'Stormfront', category: 'weapon', rarity: 'epic', requires: ['quick', 'reach'], desc: 'At full momentum, +25% attack speed', apply: () => {} },
 ];
 
 export const CARDS: CardDef[] = CARD_SPECS.map((c) => ({ ...c, maxStacks: c.maxStacks ?? RARITY_MAX_STACKS[c.rarity] }));
@@ -68,8 +82,16 @@ export const RARITY_WEIGHT: Record<Rarity, number> = { common: 60, rare: 30, epi
 /** Cards the player could still take: not maxed, and valid for their aimed weapon. */
 export function availableCards(p: Player): CardDef[] {
   return CARDS.filter(
-    (c) => (p.cardStacks.get(c.id) ?? 0) < c.maxStacks && (!c.weapons || c.weapons.includes(p.weapon.id)),
+    (c) =>
+      (p.cardStacks.get(c.id) ?? 0) < c.maxStacks &&
+      (!c.weapons || c.weapons.includes(p.weapon.id)) &&
+      (!c.requires || c.requires.every((r) => (p.cardStacks.get(r) ?? 0) >= DUO_MIN_STACKS)),
   );
+}
+
+/** Duo cards the hero has unlocked but not taken yet. */
+export function availableDuos(p: Player): CardDef[] {
+  return availableCards(p).filter((c) => c.requires);
 }
 
 /** Card ids for weapon upgrades are `wup:<weaponId>`. */

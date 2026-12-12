@@ -7,6 +7,7 @@
  * set's affinity, and wearing 2 / 4 / 6 pieces of one set adds its bonuses.
  */
 import type { PowerId, Slot, StatKey } from './loot';
+import type { BiomeMix } from './biomes';
 
 export type SetSlot = Exclude<Slot, 'weapon'>;
 /** What weapon style a set favours. */
@@ -22,9 +23,33 @@ export interface SetDef {
   id: number;
   name: string;
   affinity: Affinity;
+  /** The biome the set belongs to (two for the sets that drop on mixed levels). Shown as its icon. */
+  biome: BiomeMix;
   pieces: Record<SetSlot, string>;
   bonuses: { 2: SetBonus; 4: SetBonus; 6: SetBonus };
+  /** The 4-piece biome effect (setEffects.ts runs it). */
+  effect: string;
 }
+
+/**
+ * Wearing 2+ pieces of a set inside one of its own biomes "resonates": +10 % damage, and its
+ * 4-piece effect already works from 2 pieces. Replaying a set's levels with it on pays off.
+ */
+export const RESONANCE_DAMAGE = 0.1;
+
+/** 4-piece effects, by set id. */
+const EFFECTS = [
+  'Melee hits have a 15% chance to stun for 0.5 s',
+  'Ranged hits chill; the third chill within 2 s freezes for 1 s',
+  'Kills set foes within 1.8 m on fire',
+  'Stand still 1 s to take root: regenerate 2% HP/s and reflect 50% of damage taken',
+  'Ranged kills loose 2 homing sparks at nearby foes',
+  'Every 4th melee hit is a critical execution',
+  'Every 3rd nova hit arcs to 2 nearby foes',
+  'Critical hits mark foes for 4 s: marked foes take 25% more damage',
+  'Below 40% HP: lifesteal doubled, and foes near you burn',
+  'Dashing leaves a void rift that pulls foes in for 2 s',
+];
 
 /**
  * Stats a set of this affinity draws from. The first is the style's own damage stat and goes on
@@ -71,21 +96,22 @@ const BONUSES: Record<Affinity, (power: PowerId) => SetDef['bonuses']> = {
 /** The three slots each level of a pair drops: first level, second level. */
 export const PAIR_SLOTS: [SetSlot[], SetSlot[]] = [['helm', 'chest', 'gloves'], ['boots', 'amulet', 'ring']];
 
-const set = (id: number, name: string, affinity: Affinity, power: PowerId, p: [string, string, string, string, string, string]): SetDef => ({
-  id, name, affinity,
+const set = (id: number, name: string, affinity: Affinity, power: PowerId, biome: BiomeMix, p: [string, string, string, string, string, string]): SetDef => ({
+  id, name, affinity, biome,
   pieces: { helm: p[0], chest: p[1], gloves: p[2], boots: p[3], amulet: p[4], ring: p[5] },
   bonuses: BONUSES[affinity](power),
+  effect: EFFECTS[id],
 });
 
 export const SETS: SetDef[] = [
-  set(0, 'Quarryman’s Iron', 'melee', 'thorns', ['Quarry Helm', 'Slab Cuirass', 'Pick Grips', 'Rubble Treads', 'Plumb Amulet', 'Chisel Band']),
-  set(1, 'Frostbound Watch', 'ranged', 'frostbite', ['Rime Hood', 'Glacier Coat', 'Icetouch Gloves', 'Drift Boots', 'Hoarfrost Locket', 'Shard Loop']),
-  set(2, 'Cinder Rite', 'nova', 'ember', ['Ash Crown', 'Kiln Robe', 'Ember Wraps', 'Coal Striders', 'Pyre Talisman', 'Spark Ring']),
-  set(3, 'Mossguard', 'melee', 'bulwark', ['Bark Helm', 'Rootweave Mail', 'Thorn Gauntlets', 'Loam Greaves', 'Seed Pendant', 'Vine Ring']),
-  set(4, 'Hollow Hunt', 'ranged', 'volatile', ['Hunter’s Cowl', 'Stalker Leathers', 'Fletcher Gloves', 'Silent Boots', 'Fang Necklace', 'Quarry Mark']),
-  set(5, 'Warlord’s Plate', 'melee', 'executioner', ['Warlord Visor', 'Warlord Plate', 'Warlord Fists', 'Warlord Sabatons', 'Warlord Seal', 'Warlord Signet']),
-  set(6, 'Stormweaver', 'nova', 'storm', ['Storm Circlet', 'Thunder Vestment', 'Arc Gloves', 'Gale Boots', 'Conduit Amulet', 'Static Coil']),
-  set(7, 'Ravenshot', 'ranged', 'deadeye', ['Raven Mask', 'Feathered Brigandine', 'Talon Grips', 'Shadow Step', 'Raven Eye', 'Black Quill Ring']),
-  set(8, 'Bloodsworn', 'any', 'bloodthirst', ['Crimson Helm', 'Blood Mail', 'Leech Gauntlets', 'Sanguine Boots', 'Heart Amulet', 'Vein Band']),
-  set(9, 'Abyssal Crown', 'any', 'phoenix', ['Abyssal Crown', 'Void Carapace', 'Null Grasp', 'Deepwalk Boots', 'Star Pendant', 'Event Ring']),
+  set(0, 'Quarryman’s Iron', 'melee', 'thorns', { a: 'quarry' }, ['Quarry Helm', 'Slab Cuirass', 'Pick Grips', 'Rubble Treads', 'Plumb Amulet', 'Chisel Band']),
+  set(1, 'Frostbound Watch', 'ranged', 'frostbite', { a: 'frost' }, ['Rime Hood', 'Glacier Coat', 'Icetouch Gloves', 'Drift Boots', 'Hoarfrost Locket', 'Shard Loop']),
+  set(2, 'Cinder Rite', 'nova', 'ember', { a: 'volcanic' }, ['Ash Crown', 'Kiln Robe', 'Ember Wraps', 'Coal Striders', 'Pyre Talisman', 'Spark Ring']),
+  set(3, 'Mossguard', 'melee', 'bulwark', { a: 'meadow' }, ['Bark Helm', 'Rootweave Mail', 'Thorn Gauntlets', 'Loam Greaves', 'Seed Pendant', 'Vine Ring']),
+  set(4, 'Hollow Hunt', 'ranged', 'volatile', { a: 'elven' }, ['Hunter’s Cowl', 'Stalker Leathers', 'Fletcher Gloves', 'Silent Boots', 'Fang Necklace', 'Quarry Mark']),
+  set(5, 'Warlord’s Plate', 'melee', 'executioner', { a: 'city' }, ['Warlord Visor', 'Warlord Plate', 'Warlord Fists', 'Warlord Sabatons', 'Warlord Seal', 'Warlord Signet']),
+  set(6, 'Stormweaver', 'nova', 'storm', { a: 'neon' }, ['Storm Circlet', 'Thunder Vestment', 'Arc Gloves', 'Gale Boots', 'Conduit Amulet', 'Static Coil']),
+  set(7, 'Ravenshot', 'ranged', 'deadeye', { a: 'frost', b: 'abyss' }, ['Raven Mask', 'Feathered Brigandine', 'Talon Grips', 'Shadow Step', 'Raven Eye', 'Black Quill Ring']),
+  set(8, 'Bloodsworn', 'any', 'bloodthirst', { a: 'volcanic', b: 'abyss' }, ['Crimson Helm', 'Blood Mail', 'Leech Gauntlets', 'Sanguine Boots', 'Heart Amulet', 'Vein Band']),
+  set(9, 'Abyssal Crown', 'any', 'phoenix', { a: 'abyss' }, ['Abyssal Crown', 'Void Carapace', 'Null Grasp', 'Deepwalk Boots', 'Star Pendant', 'Event Ring']),
 ];

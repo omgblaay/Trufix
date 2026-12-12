@@ -175,6 +175,31 @@ const G: Record<string, string[]> = {
     '............', '....bbbb....', '...bccaab...', '....baab....', '...aabbaa...', '..aa....aa..',
     '.aa......aa.', '.a........a.', '.aa......aa.', '..aa....aa..', '...aaaaaa...', '............',
   ],
+  // ─── Biomes ───
+  mountain: [
+    '............', '.....b......', '....bcb.....', '...bccab....', '...baaab.b..', '..baaaaabcb.',
+    '..baaaaabaab', '.baaaaaaaaab', '.baaaaaaaaab', 'baaaaaaaaaab', 'bbbbbbbbbbbb', '............',
+  ],
+  sprout: [
+    '............', '.......bbb..', '......bcaab.', '.bbb..baaab.', 'bcaab.baab..', 'baaab..bb...',
+    '.baab.a.....', '..bb.a......', '.....a......', '.....a......', '..bbbbbbb...', '.bbbbbbbbb..',
+  ],
+  snowflake: [
+    '.....c......', '..c..c..c...', '...c.a.c....', '....aaa.....', '.c..aca..c..', 'ccaaacaaacc.',
+    '.c..aca..c..', '....aaa.....', '...c.a.c....', '..c..c..c...', '.....c......', '............',
+  ],
+  leaf: [
+    '..........bb', '........bbab', '......bbaacb', '.....baaacab', '....baaacaab', '...baaacaab.',
+    '...baacaab..', '..bacaaab...', '..bcaabb....', '.dcbb.......', 'd...........', '............',
+  ],
+  tower: [
+    '.bbb.bb.bbb.', '.bab.bb.bab.', '.baabaabaab.', '.baaaaaaaab.', '..baaaaaab..', '..baabbaab..',
+    '..baabbaab..', '..bacaaaab..', '..baaaaaab..', '..baabbaab..', '..baabbaab..', '.bbbbbbbbbb.',
+  ],
+  chip: [
+    '...e.e.e.e..', '...e.e.e.e..', '..bbbbbbbbb.', 'eebaaaaaaabe', '..bacccccab.', 'eebacaaacabe',
+    '..bacaaacab.', 'eebacccccabe', '..baaaaaaab.', '..bbbbbbbbb.', '...e.e.e.e..', '...e.e.e.e..',
+  ],
 };
 
 export type IconName = keyof typeof G;

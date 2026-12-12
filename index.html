@@ -2,8 +2,8 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Hack and Slash</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <title>Trufix</title>
   </head>
   <body>
     <canvas id="game"></canvas>
@@ -16,7 +16,7 @@
           <div id="stage-pips"></div>
           <div id="foes"><span id="foes-icon"></span><b id="foes-text"></b></div>
         </div>
-        <div id="coins" title="Coins / cost of the next locked chest"><span id="coins-icon"></span><b id="coins-text">0/10</b></div>
+        <div id="coins"><span id="coins-icon"></span><b id="coins-text">0/10</b></div>
       </div>
       <div id="boss" class="hidden">
         <div id="boss-name"></div>
@@ -35,15 +35,16 @@
           <div id="hp-row">
             <span id="hp-lvl">1</span>
             <div id="hp"><i id="hp-trail"></i><i id="hp-fill" class="shine"></i><i id="hp-ticks"></i><i id="hp-ticks100"></i><span id="hp-text"></span></div>
-            <div id="hp-coins" title="Coins"><span id="hp-coins-icon"></span><b id="hp-coins-text">0</b></div>
-            <div id="hp-diamonds" title="Diamonds (kept between runs)"><span id="hp-diamonds-icon"></span><b id="hp-diamonds-text">0</b></div>
+            <div id="hp-coins"><span id="hp-coins-icon"></span><b id="hp-coins-text">0</b></div>
+            <div id="hp-diamonds"><span id="hp-diamonds-icon"></span><b id="hp-diamonds-text">0</b></div>
           </div>
           <div id="xp-row">
             <div id="lvl-bar"><div class="seam xp"><i id="xp-fill" class="shine"></i></div><span id="xp-text"></span></div>
           </div>
         </div>
-        <div id="bag" title="Inventory"><kbd>I</kbd><span>Bag</span><b id="bag-text">0/12</b></div>
+        <div id="bag"><kbd>I</kbd><span>Bag</span><b id="bag-text">0/12</b></div>
         <div id="dash"><span id="dash-icon"></span><div class="seam"><i id="dash-fill"></i></div></div>
+        <div id="momentum"><span>Momentum</span><div class="seam"><i id="momentum-fill"></i></div><b id="momentum-text"></b></div>
         <div id="spell" class="hidden"><kbd>RMB</kbd><span id="spell-name"></span><div class="seam"><i id="spell-fill"></i></div></div>
       </div>
     </div>
@@ -61,9 +62,9 @@
     <div id="cards" class="screen hidden"></div>
     <div id="pause" class="screen hidden"></div>
     <div id="inventory" class="screen hidden"></div>
-    <div id="gameover" class="screen hidden"></div>
     <div id="exit" class="screen hidden"></div>
     <div id="fade" class="hidden" aria-hidden="true"></div>
+    <div id="rotate">Turn your phone sideways to play</div>
 
     <script type="module" src="/src/main.ts"></script>
   </body>

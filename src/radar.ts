@@ -7,7 +7,7 @@
 export interface RadarBlip {
   x: number;
   z: number;
-  kind: 'foe' | 'elite' | 'boss' | 'totem' | 'portal' | 'portalSealed';
+  kind: 'foe' | 'elite' | 'boss' | 'totem' | 'shrine' | 'portal' | 'portalSealed';
   /** Height above the player in tiers; foes on other tiers are drawn hollow. */
   dy?: number;
 }
@@ -20,6 +20,7 @@ const COLORS: Record<RadarBlip['kind'], string> = {
   elite: '#ffd23f',
   boss: '#c56bff',
   totem: '#5cff8a',
+  shrine: '#c792ff',
   portal: '#7fe9ff',
   portalSealed: '#6b7080',
 };
@@ -64,7 +65,7 @@ export class Radar {
     c.stroke();
 
     // Draw far-to-important so the boss and totems sit on top of the crowd.
-    const order: RadarBlip['kind'][] = ['foe', 'elite', 'totem', 'portalSealed', 'portal', 'boss'];
+    const order: RadarBlip['kind'][] = ['foe', 'elite', 'totem', 'shrine', 'portalSealed', 'portal', 'boss'];
     const pulse = 0.5 + Math.sin(this.t * 6) * 0.5;
     for (const kind of order) {
       c.fillStyle = c.strokeStyle = COLORS[kind];
@@ -111,6 +112,11 @@ export class Radar {
         c.rect(x - 1.5, y - 5, 3, 10);
         c.rect(x - 5, y - 1.5, 10, 3);
         c.fill();
+        return;
+      case 'shrine':
+        c.moveTo(x, y - 5); c.lineTo(x + 4, y); c.lineTo(x, y + 5); c.lineTo(x - 4, y); c.closePath();
+        c.lineWidth = 2;
+        c.stroke();
         return;
       case 'portal':
       case 'portalSealed':

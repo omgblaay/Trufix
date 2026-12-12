@@ -20,6 +20,8 @@ export const FLIP_MIN_DROP = 1.15;
 export const FLIP_HOP_V = 5;
 /** How fast the player scales a wall they're pushing into. */
 export const CLIMB_SPEED = 4.2;
+/** Mobs scale walls too, but slower: the hero can still climb out of reach for a moment. Bosses don't climb. */
+export const ENEMY_CLIMB_SPEED = CLIMB_SPEED * 0.45;
 
 // ─── Stage pacing ────────────────────────────────────────────
 /**

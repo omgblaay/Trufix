@@ -281,6 +281,7 @@ export function setStatus(setId: number, worn: Iterable<Item | null>): { name: s
     const b = set.bonuses[need];
     const parts = b.stats.map((a) => formatStat(a.stat, a.value));
     if (b.power) parts.push(POWERS[b.power].name);
+    if (need === 4) parts.push(set.effect);
     return { need, text: parts.join(', '), on: count >= need };
   });
   return { name: set.name, count, bonuses };

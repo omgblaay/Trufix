@@ -1,7 +1,11 @@
 import * as THREE from 'three';
 import { DIFFICULTY_XP_BONUS } from './config';
-import { LEVELS, DIFFICULTIES, levelOpen, difficultyOpen, nextDifficulty, baseDepth, type LevelDef, type StageDef } from './levels';
-import { PIXEL_SCALE, VIEW_HEIGHT, LEVEL_H, MAP_SIZE, STAGES_PER_LEVEL, PROJ_Y, PALETTES, ENEMIES, WEAPONS } from './config';
+import { LEVELS, DIFFICULTIES, levelOpen, difficultyOpen, nextDifficulty, baseDepth, crowdCap, type LevelDef, type StageDef } from './levels';
+import { PIXEL_SCALE, VIEW_HEIGHT, LEVEL_H, MAP_SIZE, STAGES_PER_LEVEL, PROJ_Y, ENEMIES, WEAPONS } from './config';
+import { BIOMES, mixBiomes, type Biome } from './biomes';
+import { Hazards } from './hazards';
+import { SetEffects } from './setEffects';
+import * as Mech from './biomeMechanics';
 import { GRAVITY, CLIMB_SPEED, FLIP_MIN_DROP, FLIP_HOP_V } from './config';
 import { ENEMY_HP_GROWTH, ENEMY_DMG_GROWTH, BOSS_HP_GROWTH, PROC_GROWTH, LEECH_CAP, depthScale, armorTaken } from './config';
 import { ELITE_FIRST, COIN_CHANCE, ELITE_COINS, DIAMOND_CHANCE, ELITE_DIAMONDS, BOSS_DIAMONDS, WEAPON_MAX_LEVEL, chestCost, CHEST_INTERVAL, CHEST_FIRST, CHEST_MAX } from './config';
@@ -17,7 +21,9 @@ import { Fx } from './fx';
 import { UI, itemIcon, itemKind, type EdgePointer } from './ui';
 import { Rng } from './rng';
 import { HpBar } from './hpbar';
-import { availableCards, rollCardOffer, takeCard, weaponUpgradeCards, type CardDef } from './cards';
+import { availableCards, availableDuos, rollCardOffer, takeCard, weaponUpgradeCards, type CardDef } from './cards';
+import { Momentum, hasDuo, MOMENTUM_DASH, MOMENTUM_FLIP } from './momentum';
+import { Shrine, SHRINE_RADIUS, SHRINE_CURSE, SHRINE_FIRST, SHRINES_PER_STAGE, SHRINE_COLOR } from './shrines';
 import { Totem, totemHeal, TOTEM_INTERVAL, TOTEM_FIRST, TOTEM_MAX, TOTEM_REACH, TOTEM_COLOR } from './totems';
 import { Radar, type RadarBlip } from './radar';
 import { GHOST_LAYER } from './enemies';
@@ -31,6 +37,8 @@ import { Spells, SPELL_BY_ID } from './spells';
 import { ClimbHint } from './climbHint';
 import { GroundMark } from './groundMark';
 import { AimLine } from './aimLine';
+import { HoverTip, type WorldTarget, type Tip } from './hoverTip';
+import { playEndTitle, cancelEndTitle } from './endTitle';
 import { GameMaster, type GmHost, type GmAction } from './gm';
 
 /** 'gm' = game master panel open: the world is paused like 'paused'. */
@@ -66,6 +74,8 @@ interface Projectile {
   spell?: boolean;
   /** Called where the shot stops (hit, wall or end of range). */
   onEnd?: (x: number, z: number) => void;
+  /** Hostile shots: called when the shot hits the hero. */
+  onHitPlayer?: () => void;
 }
 
 /** Optional extras for spawnProjectile. */
@@ -73,6 +83,7 @@ export interface ProjectileExtra {
   src?: WeaponDef;
   spell?: boolean;
   onEnd?: (x: number, z: number) => void;
+  onHitPlayer?: () => void;
   /** Mesh scale, for oversized spell shots. */
   scale?: number;
 }
@@ -168,6 +179,8 @@ export interface DamageOpts {
   spell?: boolean;
   /** Always crits (spells like Quickdraw and Pinpoint). */
   crit?: boolean;
+  /** Came from a projectile: frontal shields (city grunts) stop these. */
+  ranged?: boolean;
 }
 
 /** Per-mob XP multiplier for non-boss kills, scaled down because stages spawn ~300 mobs. */
@@ -175,6 +188,9 @@ const CROWD_XP_FACTOR = 0.85;
 const v1 = new THREE.Vector3();
 const v2 = new THREE.Vector3();
 const v3 = new THREE.Vector3();
+const ndc = new THREE.Vector2();
+/** Stick aim has no cursor distance: spells aimed with a stick land this far ahead. */
+const STICK_REACH = 6;
 
 export class Game implements GmHost {
   readonly renderer: THREE.WebGLRenderer;
@@ -186,9 +202,14 @@ export class Game implements GmHost {
   private readonly sun = new THREE.DirectionalLight(0xffffff, 2.2);
   private readonly hemi = new THREE.HemisphereLight(0xc8d8ff, 0x2a2018, 1.3);
   private readonly raycaster = new THREE.Raycaster();
+  private readonly hoverTip = new HoverTip();
   private readonly aimPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   private renderH = 1;
-  private readonly playerBar = new HpBar(1.6, [0xa6f07a, 0x2f8f2a], this.camera.quaternion);
+  /** World units visible vertically right now: VIEW_HEIGHT on desktop, less on short (phone) screens. */
+  private viewH = VIEW_HEIGHT;
+  /** Same query as the phone HUD block in style.css; keep the two in sync. */
+  private readonly phoneHud = matchMedia('(pointer: coarse) and (max-height: 540px)');
+  private readonly playerBar = new HpBar(2.2, [0xa6f07a, 0x2f8f2a], this.camera.quaternion);
   private readonly spellPip = (() => {
     const pip = document.createElement('span');
     pip.className = 'spell-pip empty';
@@ -235,6 +256,8 @@ export class Game implements GmHost {
   private difficulty = nextDifficulty(this.meta.levels, this.levelId);
   /** Banner text for the level-clear moment (set when the last stage's floor is cleared). */
   private clearNote: string | null = null;
+  /** Set when the last stage's final boss dies: the level is won even before the portal. */
+  private victory = false;
   /** Elites spawned so far this stage; the next one is due at eliteAt(eliteSpawned). */
   private eliteSpawned = 0;
   private stageIndex = 0;
@@ -250,6 +273,12 @@ export class Game implements GmHost {
   private groundItems: GroundItem[] = [];
   private totems: Totem[] = [];
   private totemTimer = 0;
+  /** Charge shrines on this stage, and the clock and quota for the next one. */
+  private shrines: Shrine[] = [];
+  private shrineTimer = 0;
+  private shrinesLeft = 0;
+  /** Momentum: builds while moving, pays out in speed and damage (momentum.ts). */
+  readonly momentum = new Momentum();
   private radar!: Radar;
   private readonly blips: RadarBlip[] = [];
   /**
@@ -283,6 +312,8 @@ export class Game implements GmHost {
   /** Faint dashed guide from the hero to the cursor, brightening toward it. */
   private readonly aimLine = new AimLine();
   readonly spells = new Spells(this);
+  /** Set 4-piece biome effects and resonance. */
+  readonly setFx = new SetEffects();
   /** Ground point under the cursor, where aimed spells land. */
   private readonly aimPoint = new THREE.Vector3();
   /** What the open card screen was opened for: a level-up or a chest. */
@@ -320,7 +351,7 @@ export class Game implements GmHost {
   private transitioning = false;
   private pendingLevelUps = 0;
   private offer: CardDef[] = [];
-  private run = { kills: 0, xp: 0, time: 0, stagesCleared: 0 };
+  private run = { kills: 0, xp: 0, time: 0, stagesCleared: 0, curses: 0 };
   private menuT = 0;
   private deadT = 0;
   private last = performance.now();
@@ -398,6 +429,7 @@ export class Game implements GmHost {
   private frame = (now: number): void => {
     const dt = Math.min(0.05, (now - this.last) / 1000);
     this.last = now;
+    this.input.poll();
     this.update(dt);
     HpBar.layout(this.camera);
     this.layoutChestLabels();
@@ -412,6 +444,7 @@ export class Game implements GmHost {
     switch (this.state) {
       case 'menu': {
         this.menuT += dt;
+        this.world.update(dt);
         if (this.input.consume('i')) this.ui.setMenuTab('hero'); // the in-run inventory key opens the backpack here too
         const c = this.world.n / 2;
         this.updateCamera(dt, v1.set(c + Math.cos(this.menuT * 0.1) * 8, 0, c + Math.sin(this.menuT * 0.1) * 8));
@@ -440,6 +473,12 @@ export class Game implements GmHost {
         this.groundMark.update(this.world, this.player.pos.x, this.player.pos.z, this.player.y);
         this.climbHint.update(sdt, this.world, this.player, this.camera);
         this.world.updateFlow(this.player.pos.x, this.player.pos.z);
+        this.world.update(sdt);
+        if (!this.gmFrozen) this.hazards.update(sdt, this);
+        this.setFx.update(this, sdt);
+        this.slowT = Math.max(0, this.slowT - sdt);
+        this.rootT = Math.max(0, this.rootT - sdt);
+        if (this.slowT <= 0) this.slowMul = 1;
         for (const e of this.enemies) {
           if (e.dead) e.stepDeath(sdt, this);
           else if (this.gmFrozen) e.frozenUpdate(sdt, this);
@@ -455,6 +494,7 @@ export class Game implements GmHost {
         this.updateChests(sdt);
         if (!this.lab) {
           this.updateTotems(sdt);
+          this.updateShrines(sdt);
           this.updateStage(sdt);
         }
         this.updateCamera(dt, this.cameraTarget());
@@ -469,13 +509,13 @@ export class Game implements GmHost {
         if (this.input.consume('r')) this.reroll();
         break;
       case 'inventory':
-        if (this.input.consume('escape') || this.input.consume('i') || this.input.consume('tab')) this.closeInventory();
+        if (this.input.consume('escape') || this.input.consume('back') || this.input.consume('i') || this.input.consume('tab')) this.closeInventory();
         break;
       case 'paused':
-        if (this.input.consume('escape') || this.input.consume('p')) this.resume();
+        if (this.input.consume('escape') || this.input.consume('back') || this.input.consume('p')) this.resume();
         break;
       case 'exit':
-        if (this.input.consume('escape')) this.closeExit();
+        if (this.input.consume('escape') || this.input.consume('back')) this.closeExit();
         break;
       case 'gm':
         if (this.input.consume('k') || this.input.consume('escape')) this.closeGm();
@@ -487,6 +527,9 @@ export class Game implements GmHost {
     }
     // Only updatePlayer redraws the guide, so any overlay (death, pause, cards, GM, exit) leaves it hidden.
     if (this.state !== 'playing') this.aimLine.hide();
+    if (this.state === 'playing' && this.input.aimDevice === 'mouse' && !this.input.touch) this.updateHoverTip(dt);
+    else this.hoverTip.hide();
+    this.input.touch?.setVisible(this.state === 'playing');
     this.ui.update(dt);
     this.gm?.syncBadge(this.state === 'playing' || this.state === 'gm');
   }
@@ -525,12 +568,17 @@ export class Game implements GmHost {
     this.renderH = Math.max(1, Math.round(h / PIXEL_SCALE));
     this.renderer.setSize(rw, this.renderH, false);
     const aspect = w / h;
-    this.camera.left = (-VIEW_HEIGHT * aspect) / 2;
-    this.camera.right = (VIEW_HEIGHT * aspect) / 2;
-    this.camera.top = VIEW_HEIGHT / 2;
-    this.camera.bottom = -VIEW_HEIGHT / 2;
+    // VIEW_HEIGHT is tuned for ~800+ CSS px of height. A landscape phone (~390px) showing the same 14 units
+    // draws the hero at a third of the size, so short screens show proportionally less world, down to 78% (60% felt cramped on a phone).
+    this.viewH = VIEW_HEIGHT * Math.min(1, Math.max(0.78, h / 800));
+    this.camera.left = (-this.viewH * aspect) / 2;
+    this.camera.right = (this.viewH * aspect) / 2;
+    this.camera.top = this.viewH / 2;
+    this.camera.bottom = -this.viewH / 2;
     this.camera.updateProjectionMatrix();
-    HpBar.setPixelSize(VIEW_HEIGHT / this.renderH);
+    HpBar.setPixelSize(this.viewH / this.renderH);
+    // CSS px per world unit: DOM pinned to world objects (bar badges) sizes itself from this.
+    document.documentElement.style.setProperty('--wu', `${h / this.viewH}px`);
   }
 
   /**
@@ -570,7 +618,7 @@ export class Game implements GmHost {
     }
 
     const focus = v3.copy(this.camFocus).add(this.camKick);
-    const wpp = VIEW_HEIGHT / (this.renderH * z); // world units per game pixel
+    const wpp = this.viewH / (this.renderH * z); // world units per game pixel
     const r = focus.dot(this.camRight), u = focus.dot(this.camUp);
     const sr = Math.round(r / wpp) * wpp - r;
     const su = Math.round(u / wpp) * wpp - u;
@@ -613,11 +661,17 @@ export class Game implements GmHost {
     this.aimLine.hide();
     this.climbHint.hide();
     if (this.world) { this.scene.remove(this.world.group); this.world.dispose(); }
-    const pal = PALETTES[this.rng.int(0, PALETTES.length - 1)];
-    this.world = new World(MAP_SIZE, this.rng.int(1, 1e9), pal);
+    // The camp backdrop is the selected level's biome, so picking a level previews its look.
+    this.world = new World(MAP_SIZE, this.rng.int(1, 1e9), mixBiomes(this.level.biome));
     this.scene.add(this.world.group);
-    this.scene.background = new THREE.Color(pal.bg);
-    this.sun.color.set(pal.light);
+    this.applyBiomeLight(this.world.biomes[0]);
+  }
+
+  private applyBiomeLight(b: Biome): void {
+    this.scene.background = new THREE.Color(b.bg);
+    this.sun.color.set(b.light);
+    this.hemi.color.set(b.sky);
+    this.hemi.groundColor.set(b.ground);
   }
 
   private showMenu(): void {
@@ -638,7 +692,7 @@ export class Game implements GmHost {
         pickWeapon: (w) => this.pickBasicWeapon(w),
         pickLevel: (id) => {
           if (!levelOpen(this.meta.levels, id)) return;
-          if (id !== this.levelId) { this.levelId = id; this.difficulty = nextDifficulty(this.meta.levels, id); }
+          if (id !== this.levelId) { this.levelId = id; this.difficulty = nextDifficulty(this.meta.levels, id); this.buildMenuWorld(); }
           this.showMenu();
         },
         pickDifficulty: (d) => { if (difficultyOpen(this.meta.levels, this.levelId, d)) { this.difficulty = d; this.showMenu(); } },
@@ -773,8 +827,10 @@ export class Game implements GmHost {
     this.addPlayerMesh();
     this.playerBar.group.visible = true;
     this.stageIndex = 0;
-    this.run = { kills: 0, xp: 0, time: 0, stagesCleared: 0 };
+    this.run = { kills: 0, xp: 0, time: 0, stagesCleared: 0, curses: 0 };
     this.clearNote = null;
+    this.victory = false;
+    cancelEndTitle();
     this.pendingLevelUps = 0;
     this.coins = 0;
     this.chestsOpened = 0;
@@ -802,11 +858,9 @@ export class Game implements GmHost {
     const s = this.stageIndex, lvl = this.level;
     // Progress through the level list, in steps of four levels: worlds grow and foes speed up a little.
     const m = Math.floor((lvl.id - 1) / 4);
-    const pal = PALETTES[lvl.palette];
-    this.world = new World(MAP_SIZE + Math.min(m * 2, 8) + s, this.rng.int(1, 1e9), pal);
+    this.world = new World(MAP_SIZE + Math.min(m * 2, 8) + s, this.rng.int(1, 1e9), mixBiomes(lvl.biome));
     this.scene.add(this.world.group);
-    this.scene.background = new THREE.Color(pal.bg);
-    this.sun.color.set(pal.light);
+    this.applyBiomeLight(this.world.biomes[0]);
 
     this.player.pos.copy(this.world.spawn);
     this.player.y = this.world.spawn.y;
@@ -836,6 +890,9 @@ export class Game implements GmHost {
     this.eliteSpawned = 0;
     this.chestTimer = CHEST_FIRST;
     this.totemTimer = TOTEM_FIRST;
+    this.shrineTimer = SHRINE_FIRST;
+    this.shrinesLeft = SHRINES_PER_STAGE;
+    this.momentum.reset();
     this.phase = 'clearing';
     this.bosses = [];
     this.ui.setBoss(null, 0);
@@ -856,6 +913,9 @@ export class Game implements GmHost {
 
   private clearEntities(): void {
     this.pendingHits = [];
+    this.hazards.clear();
+    this.setFx.clear();
+    this.slowT = this.rootT = 0;
     this.spells.reset();
     for (const e of this.enemies) { this.scene.remove(e.mesh, e.bar.group); e.dispose(); }
     for (const p of this.projectiles) this.scene.remove(p.mesh);
@@ -872,6 +932,8 @@ export class Game implements GmHost {
     this.syncStash();
     for (const t of this.totems) { this.scene.remove(t.group); t.dispose(); }
     this.totems = [];
+    for (const s of this.shrines) { this.scene.remove(s.group); s.dispose(); }
+    this.shrines = [];
     if (this.portal) { this.scene.remove(this.portal); this.portal = null; }
     this.portalOpen = this.portalArmed = false;
     this.enemies = [];
@@ -952,6 +1014,7 @@ export class Game implements GmHost {
 
   /** Abandons the run and returns to the main menu without scoring it. */
   private quitToMenu(): void {
+    cancelEndTitle();
     this.ui.hideExit();
     this.ui.hidePause();
     this.ui.hideCards();
@@ -968,13 +1031,14 @@ export class Game implements GmHost {
     this.releaseBackGuard();
   }
 
-  /** Ends the run: `won` after the last stage's portal, otherwise a death (or giving up from pause). */
-  private gameOver(won = false): void {
+  /** Ends the run: `won` when the last boss falls, otherwise a death (or giving up from pause). */
+  private gameOver(won = false, sub = ''): void {
     this.state = 'dead';
     this.deadT = 0;
     const p = this.player;
     if (!won) this.fx.burst(v1.set(p.pos.x, p.y + 0.6, p.pos.z), 0xf4f4f6, 30, 5, 0.9);
-    p.mesh.visible = false;
+    // The winner stays standing in the frozen scene; a death leaves only the burst.
+    p.mesh.visible = won;
     p.silhouette.visible = false;
     this.playerBar.group.visible = false;
     this.auras.group.visible = false;
@@ -991,8 +1055,8 @@ export class Game implements GmHost {
     saveMeta(this.meta);
     const after = accountLevel(this.meta.accountXp).level;
 
-    this.ui.showGameOver(
-      {
+    // VICTORY / DEFEAT slams in; after a second the summary opens under it (endTitle.ts PANEL_DELAY).
+    const data = {
         won,
         where: this.whereLabel,
         stage: won ? STAGES_PER_LEVEL : this.stageIndex,
@@ -1003,10 +1067,11 @@ export class Game implements GmHost {
         gained,
         accountLevel: after,
         newPoints: after - before,
-      },
-      () => this.startRun(this.weaponId),
-      () => { this.clearEntities(); this.scene.remove(p.mesh, p.silhouette); this.ui.hideHud(); this.buildMenuWorld(); this.showMenu(); },
-    );
+    };
+    const toMenu = () => { cancelEndTitle(); this.clearEntities(); this.scene.remove(p.mesh, p.silhouette); this.ui.hideHud(); this.buildMenuWorld(); this.showMenu(); };
+    playEndTitle(won ? 'victory' : 'defeat', sub, {
+      panel: (box) => this.ui.showGameOver(box, data, () => this.startRun(this.weaponId), toMenu),
+    });
     // The run is over: let back leave the page normally. Retrying re-arms the guard.
     this.releaseBackGuard();
   }
@@ -1059,6 +1124,7 @@ export class Game implements GmHost {
       if (!p.grounded && p.vy < -12) this.addShake(0.15);
       if (!p.grounded && p.flipping) {
         p.landFlip();
+        this.momentum.add(MOMENTUM_FLIP);
         this.fx.burst(v1.set(p.pos.x, ground + 0.1, p.pos.z), 0xd8c8b0, 10, 3, 0.35);
       }
       if (ground - p.y < STEP_H + 0.01 && p.grounded) p.y += (ground - p.y) * Math.min(1, dt * 18);
@@ -1083,26 +1149,44 @@ export class Game implements GmHost {
   private updatePlayer(dt: number): void {
     const p = this.player, inp = this.input;
 
-    // Aim: ray from the mouse through the ortho camera onto a plane at chest height.
-    const ndc = new THREE.Vector2((inp.mouseX / innerWidth) * 2 - 1, -(inp.mouseY / innerHeight) * 2 + 1);
-    this.raycaster.setFromCamera(ndc, this.camera);
-    this.aimPlane.constant = -(p.y + PROJ_Y);
-    if (this.raycaster.ray.intersectPlane(this.aimPlane, v1)) {
-      this.aimPoint.copy(v1);
-      const ax = v1.x - p.pos.x, az = v1.z - p.pos.z;
-      const l = Math.hypot(ax, az);
-      if (l > 0.05) p.aim.set(ax / l, 0, az / l);
-      this.aimLine.update(v2.set(p.pos.x, v1.y, p.pos.z), v1);
-    }
-
     // Screen-relative WASD. Camera looks along (-1, ·, -1), so "up" on screen is (-1, 0, -1).
     let mx = 0, mz = 0;
     if (inp.down('w', 'arrowup')) { mx -= 1; mz -= 1; }
     if (inp.down('s', 'arrowdown')) { mx += 1; mz += 1; }
     if (inp.down('a', 'arrowleft')) { mx -= 1; mz += 1; }
     if (inp.down('d', 'arrowright')) { mx += 1; mz -= 1; }
-    const ml = Math.hypot(mx, mz);
-    if (ml > 0) { mx /= ml; mz /= ml; }
+    // Analog stick, same screen→world mapping; keeps its magnitude so a half push walks slower.
+    mx += (inp.moveX + inp.moveY) * Math.SQRT1_2;
+    mz += (inp.moveY - inp.moveX) * Math.SQRT1_2;
+    let ml = Math.hypot(mx, mz);
+    if (ml > 1) { mx /= ml; mz /= ml; ml = 1; }
+
+    // Aim: ray from a screen point through the ortho camera onto a plane at chest height.
+    // Mouse: the cursor. Stick: a point pushed out from the hero's screen position along the
+    // stick, so the stick's screen angle maps to the right world angle despite the camera tilt.
+    this.aimPlane.constant = -(p.y + PROJ_Y);
+    let sx = inp.mouseX, sy = inp.mouseY, stickAim = false;
+    if (inp.aimDevice === 'stick') {
+      let dx = inp.aimX, dy = inp.aimY;
+      if (!inp.aimActive && !inp.padFire && ml > 0.2) {
+        // Not aiming: face where you walk (twin-stick convention), via the inverse of the move mapping.
+        dx = (mx - mz) * Math.SQRT1_2; dy = (mx + mz) * Math.SQRT1_2;
+      }
+      v1.set(p.pos.x, p.y + PROJ_Y, p.pos.z).project(this.camera);
+      sx = (v1.x + 1) * 0.5 * innerWidth + dx * 160;
+      sy = (1 - v1.y) * 0.5 * innerHeight + dy * 160;
+      stickAim = true;
+    }
+    this.raycaster.setFromCamera(ndc.set((sx / innerWidth) * 2 - 1, -(sy / innerHeight) * 2 + 1), this.camera);
+    if (this.raycaster.ray.intersectPlane(this.aimPlane, v1)) {
+      const ax = v1.x - p.pos.x, az = v1.z - p.pos.z;
+      const l = Math.hypot(ax, az);
+      if (l > 0.05) p.aim.set(ax / l, 0, az / l);
+      // A stick has no cursor distance: target a fixed reach ahead (spells land there).
+      if (stickAim) v1.set(p.pos.x + p.aim.x * STICK_REACH, v1.y, p.pos.z + p.aim.z * STICK_REACH);
+      this.aimPoint.copy(v1);
+      this.aimLine.update(v2.set(p.pos.x, v1.y, p.pos.z), v1);
+    }
     this.moveLead.lerp(v2.set(mx * 1.2, 0, mz * 1.2), 1 - Math.exp(-dt * 3));
 
     p.dashCd -= dt;
@@ -1113,23 +1197,36 @@ export class Game implements GmHost {
       p.dashSpeed = 17;
       p.invuln = Math.max(p.invuln, 0.24);
       p.dashCd = p.stats.dashCooldown;
+      // Slipstream: chaining dashes at full momentum is how you keep it.
+      if (this.momentum.full && hasDuo(p, 'slip')) p.dashCd *= 0.5;
+      this.momentum.add(MOMENTUM_DASH);
       this.fx.burst(v1.set(p.pos.x, p.y + 0.2, p.pos.z), 0xb8c7ff, 8, 3, 0.35);
     }
 
     let touchingWall = false;
+    const fromX = p.pos.x, fromZ = p.pos.z;
     if (p.dashTimer > 0) {
       p.dashTimer -= dt;
       this.movePlayer(p.dashDir.x * p.dashSpeed * dt, p.dashDir.z * p.dashSpeed * dt);
       this.fx.burst(v1.set(p.pos.x, p.y + 0.5, p.pos.z), 0x7fa8ff, 1, 0.5, 0.25);
     } else if (ml > 0) {
-      touchingWall = this.movePlayer(mx * p.stats.moveSpeed * dt, mz * p.stats.moveSpeed * dt);
+      // Biome debuffs: a root stops walking (a dash still breaks free), a slow scales it.
+      const mul = this.rootT > 0 ? 0 : this.slowT > 0 ? this.slowMul : 1;
+      const sp = p.stats.moveSpeed * mul * this.momentum.speedMul();
+      if (mul > 0) touchingWall = this.movePlayer(mx * sp * dt, mz * sp * dt);
     }
     this.updatePlayerHeight(dt, touchingWall, mx, mz);
+    // Only real travel counts: pushing into a wall or a root builds nothing.
+    const travelled = Math.hypot(p.pos.x - fromX, p.pos.z - fromZ) > p.stats.moveSpeed * dt * 0.3;
+    if (this.momentum.update(p, dt, travelled)) {
+      this.fx.ring(p.pos.x, p.y, p.pos.z, 1.1, 0x7fe9ff, 0.35);
+    }
+    if (this.momentum.full && this.rng.chance(dt * 30)) this.fx.burst(v1.set(p.pos.x, p.y + 0.3, p.pos.z), 0x7fe9ff, 1, 0.6, 0.3);
 
     if (inp.consume('mouse2') || inp.consume('q')) this.spells.cast(p.weapon, this.aimPoint.x, this.aimPoint.z, false);
 
     p.attackTimer -= dt;
-    const attacking = inp.mouseDown || (this.lab && this.labAuto);
+    const attacking = inp.mouseDown || inp.aimActive || inp.padFire || (this.lab && this.labAuto);
     p.attackHeld = attacking && !p.dashing;
     if (attacking && p.attackTimer <= 0 && !p.dashing) {
       if (p.heavy) {
@@ -1145,11 +1242,12 @@ export class Game implements GmHost {
         p.swing();
         this.fireWeapon(p.weapon, p.aim.x, p.aim.z, p);
       }
-      p.attackTimer = p.cooldown * this.spells.cooldownMult(p.weapon);
+      p.attackTimer = p.cooldown * this.spells.cooldownMult(p.weapon) / (this.momentum.full && hasDuo(p, 'front') ? 1.25 : 1);
     }
     for (const aw of p.autoWeapons) this.updateAutoWeapon(aw, dt);
 
     if (p.stats.regen > 0) p.heal(p.stats.regen * dt);
+    if (this.momentum.full && hasDuo(p, 'rush')) p.heal(2 * dt);
     const leechRate = p.stats.maxHp * LEECH_CAP;
     this.leechBudget = Math.min(leechRate, this.leechBudget + leechRate * dt);
     p.invuln = Math.max(0, p.invuln - dt);
@@ -1361,14 +1459,14 @@ export class Game implements GmHost {
     if (e.dead || e.spawnT > 0) return 0;
     const p = this.player;
     const passive = opts.src && !opts.spell ? opts.src : null;
-    let dmg = amount * (e.sunderT > 0 ? 1 + 0.05 * e.sunder : 1);
+    let dmg = amount * (e.sunderT > 0 ? 1 + 0.05 * e.sunder : 1) * Mech.takenMul(this, e, dirX, dirZ, !!opts.ranged) * this.setFx.dmgMul(e) * this.momentum.damageMul();
     if (passive) dmg *= this.spells.hitMult(e, passive);
     // Executioner: finishing blows land harder (procs and burns too, so it closes out bosses).
     if (p.items.executioner && e.hp < e.maxHp * 0.3) dmg *= 1 + 0.6 * p.items.executioner;
     // Deadeye: every Nth proc-able hit is a sure crit; more copies shorten the count (5, 4, 3).
     const sure = !opts.noProc && !opts.noCrit && p.items.deadeye > 0 && ++p.hitCountDeadeye % Math.max(3, 6 - p.items.deadeye) === 0;
-    const crit = opts.crit || sure || (!opts.noCrit && this.rng.chance(p.stats.critChance));
-    if (crit) dmg *= p.stats.critMult;
+    const crit = opts.crit || sure || this.setFx.sureCrit(opts) || (!opts.noCrit && this.rng.chance(p.stats.critChance));
+    if (crit) dmg *= p.stats.critMult * (this.momentum.full && hasDuo(p, 'glass') ? 1.6 : 1);
     // HP actually removed: overkill must not feed lifesteal.
     const dealt = Math.min(dmg, Math.max(0, e.hp));
     e.hp -= dmg;
@@ -1387,7 +1485,7 @@ export class Game implements GmHost {
     this.fx.number(v1.set(e.pos.x, e.y + e.height + 0.2, e.pos.z), String(Math.round(dmg)), opts.color ?? (crit ? '#ffd23f' : '#ffffff'), crit);
 
     if (!opts.noProc) {
-      if (p.stats.lifesteal > 0) this.leech(dealt, p.stats.lifesteal);
+      if (p.stats.lifesteal > 0) this.leech(dealt, p.stats.lifesteal * this.setFx.leechMul(this) * (this.momentum.full && hasDuo(p, 'rush') ? 2 : 1));
       if (p.items.ember && this.rng.chance(0.2)) {
         e.burnT = 3;
         e.burnDps = Math.max(e.burnDps, 5 * p.items.ember * p.stats.damageMult * this.procScale);
@@ -1398,10 +1496,12 @@ export class Game implements GmHost {
         this.spells.chill(e, 2, e.def.boss ? 0.8 : 0.6);
       }
     }
+    if (!opts.noProc) this.setFx.onHit(this, e, crit, opts);
     if (passive) this.spells.onHit(e, passive, dmg, dealt);
     if (e.hp <= 0 && this.lab && this.labImmortal) e.hp = e.maxHp;
     if (e.hp <= 0 && !e.dead) {
       this.killEnemy(e, true, false, dirX, dirZ);
+      if (!opts.noProc) this.setFx.onKill(this, e, opts);
       if (passive) this.spells.onKill(e, passive, dirX, dirZ);
     }
     return dealt;
@@ -1444,6 +1544,7 @@ export class Game implements GmHost {
   killEnemy(e: Enemy, byPlayer: boolean, pop = false, dirX = 0, dirZ = 0): void {
     if (e.dead) return;
     e.dead = true;
+    Mech.onDeath(this, e, byPlayer);
     const big = e.def.boss || e.elite;
     this.fx.burst(v1.set(e.pos.x, e.y + 0.5, e.pos.z), e.elite ? 0xffd23f : e.def.color, big ? 60 : 12, big ? 7 : 4);
     if (pop) {
@@ -1504,7 +1605,9 @@ export class Game implements GmHost {
       this.fx.number(v1.set(p.pos.x, p.y + 1.4, p.pos.z), 'Blocked', '#8fdc8a');
       return;
     }
-    const dmg = Math.max(1, amount * armorTaken(p.stats.armor, amount));
+    const armor = p.stats.armor + (hasDuo(p, 'jugg') ? 8 * this.momentum.value : 0);
+    const dmg = Math.max(1, amount * armorTaken(armor, amount));
+    this.momentum.hurt(p);
     p.hp -= dmg;
     // Short on purpose: a long window throws away every other hit, so standing in a crowd stayed safe.
     p.invuln = 0.12;
@@ -1513,6 +1616,7 @@ export class Game implements GmHost {
     if (this.hitstopCd <= 0) { this.hitstop = 0.06; this.hitstopCd = 0.2; }
     this.zoomPunch = Math.max(this.zoomPunch, 0.04);
     this.fx.number(v1.set(p.pos.x, p.y + 1.4, p.pos.z), String(Math.round(dmg)), '#ff4d4d');
+    this.setFx.onHurt(this, amount, source);
     if (source && p.items.thorns && !source.dead) {
       this.damageEnemy(source, amount * 0.5 * p.items.thorns, 0, 0, { noProc: true, noCrit: true, color: '#c792ff' });
     }
@@ -1603,11 +1707,46 @@ export class Game implements GmHost {
     const progress = Math.min(1, this.run.time / 720);
     // Bosses get half the bonus: they already scale hard per map.
     const share = boss ? 0.5 : 1;
+    // Charged shrines are a loan against the rest of the run: every one makes all foes tougher.
+    const curse = 1 + SHRINE_CURSE * this.run.curses;
     return {
       // Small now: depth scaling is geometric and does the heavy lifting.
-      hp: 1 + 0.3 * progress * share, // up to +30% HP
-      dmg: 1 + 0.2 * progress * share, // up to +20% damage
+      hp: (1 + 0.3 * progress * share) * curse, // up to +30% HP
+      dmg: (1 + 0.2 * progress * share) * curse, // up to +20% damage
     };
+  }
+
+  // ─── Biome debuffs on the hero ─────────────────────────────
+  /** Ground effects left by biome foes (lava, ice, pollen, void). */
+  readonly hazards = new Hazards(this.scene);
+  private slowT = 0;
+  private slowMul = 1;
+  private rootT = 0;
+
+  /** Slows the hero to `mul` of their speed for `t` seconds; the strongest slow wins. */
+  slowPlayer(mul: number, t: number): void {
+    if (this.gmGod) return;
+    if (this.slowT <= 0 && t > 0.5) this.fx.number(v1.set(this.player.pos.x, this.player.y + 1.8, this.player.pos.z), 'Chilled', '#bfefff');
+    this.slowMul = this.slowT > 0 ? Math.min(this.slowMul, mul) : mul;
+    this.slowT = Math.max(this.slowT, t);
+  }
+
+  /** Roots the hero in place for `t` seconds (dashing still works). */
+  rootPlayer(t: number): void {
+    if (this.gmGod) return;
+    const p = this.player;
+    if (this.rootT <= 0) {
+      this.fx.number(v1.set(p.pos.x, p.y + 1.8, p.pos.z), 'Rooted', '#8affd8');
+      this.fx.ring(p.pos.x, p.y, p.pos.z, 0.7, 0x5affc8, 0.4);
+    }
+    this.rootT = Math.max(this.rootT, t);
+  }
+
+  /** Moves the hero by (dx, dz) with normal collision: knock-pulls and void rifts. */
+  pushPlayer(dx: number, dz: number): void {
+    if (this.gmGod) return;
+    const len = Math.hypot(dx, dz), steps = Math.max(1, Math.ceil(len / 0.25));
+    for (let i = 0; i < steps; i++) this.movePlayer(dx / steps, dz / steps);
   }
 
   spawnEnemy(kind: EnemyKind, x: number, z: number, elite = false): Enemy {
@@ -1616,11 +1755,15 @@ export class Game implements GmHost {
     const ramp = ENEMIES[kind].boss ? 1 : 1 + 0.25 * this.stageProgress;
     const run = this.runPressure(ENEMIES[kind].boss === true);
     const hp = ENEMIES[kind].boss ? this.bossHpScale : this.hpScale;
-    const e = new Enemy(kind, x, z, hp * ramp * run.hp, this.dmgScale * (1 + 0.1 * this.stageProgress) * run.dmg, this.speedScale, this.camera.quaternion, elite);
+    // Foes wear the look of the region they spawn in, so a mixed level has mixed crowds.
+    const cell = this.world.idx(Math.floor(x), Math.floor(z));
+    const biome = this.world.inBounds(Math.floor(x), Math.floor(z)) ? this.world.biomeAt(cell).id : this.world.biomes[0].id;
+    const e = new Enemy(kind, x, z, hp * ramp * run.hp, this.dmgScale * (1 + 0.1 * this.stageProgress) * run.dmg, this.speedScale, this.camera.quaternion, elite, biome);
     e.y = this.world.floorY(x, z);
     this.scene.add(e.mesh, e.bar.group);
     this.enemies.push(e);
     this.fx.burst(v1.set(x, e.y + 0.1, z), 0x1a1820, 8, 2, 0.5);
+    Mech.onSpawn(this, e);
     return e;
   }
 
@@ -1658,14 +1801,17 @@ export class Game implements GmHost {
     if (this.phase === 'clearing') {
       if (this.gmFrozen) return; // no clock, no spawns
       this.stageT += dt;
-      const depth = this.crowdDepth;
       const k = this.stageProgress;
       // Waves run on a clock. Pressure ramps up over the stage: more foes on screen, spawned faster.
-      const maxAlive = Math.min(85, Math.round(26 + 3 * depth + 40 * k));
+      // How many, and in what bursts, is the level's crowd (levels.ts crowdCap).
+      const maxAlive = crowdCap(this.level, this.stageIndex, k);
       this.spawnTimer -= dt;
       if (this.spawnTimer <= 0 && this.enemies.length < maxAlive) {
-        const n = Math.min(this.rng.int(3, 6), maxAlive - this.enemies.length);
+        const [lo, hi] = this.level.crowd.pack;
+        const n = Math.min(this.rng.int(lo, hi), maxAlive - this.enemies.length);
         for (let i = 0; i < n; i++) {
+          // Re-checked per spawn: a biome twist can add bodies (meadow grunts bring two pack-mates).
+          if (this.enemies.length >= maxAlive) break;
           const c = this.findSpawnCell(9, 22);
           this.spawnEnemy(this.pickKind(), c.x, c.z);
         }
@@ -1690,7 +1836,7 @@ export class Game implements GmHost {
       // Several bosses share one bar: the name of the first, the HP of all of them together.
       const hp = this.bosses.reduce((a, b) => a + Math.max(0, b.hp), 0), max = this.bosses.reduce((a, b) => a + b.maxHp, 0);
       // Same kind: "Stone Warden ×2". Mixed: "The Colossus + Stone Warden".
-      const kinds = [...new Set(this.bosses.map((b) => b.def.name))];
+      const kinds = [...new Set(this.bosses.map((b) => Mech.bossName(b)))];
       const name = kinds.length === 1 && this.bosses.length > 1 ? `${kinds[0]} ×${this.bosses.length}` : kinds.join(' + ');
       this.ui.setBoss(name, hp / max);
     } else if (this.phase === 'mopping') {
@@ -1726,7 +1872,7 @@ export class Game implements GmHost {
   private clearLevel(): void {
     const id = this.levelId, d = this.difficulty;
     const prev = this.meta.levels[id] ?? 0;
-    if (d <= prev) { this.clearNote = 'Step into the portal to leave'; return; }
+    if (d <= prev) { this.clearNote = null; return; }
     this.meta.levels[id] = d;
     this.meta.tempers++;
     saveMeta(this.meta);
@@ -1755,9 +1901,9 @@ export class Game implements GmHost {
     });
     this.phase = 'boss';
     const colossus = kinds.includes('colossus');
-    this.ui.setBoss(ENEMIES[kinds[0]].name, 1);
+    this.ui.setBoss(Mech.bossName(this.bosses[0]), 1);
     this.ui.showBanner(
-      colossus ? 'The Colossus awakens' : kinds.length > 1 ? `${kinds.length} wardens approach` : 'A warden approaches',
+      colossus ? `${Mech.bossName(this.bosses.find((b) => b.def.kind === 'colossus')!)} awakens` : kinds.length > 1 ? `${kinds.length} wardens approach` : `${Mech.bossName(this.bosses[0])} approaches`,
       colossus ? (kinds.length > 1 ? 'And it did not come alone' : 'The last guardian of this level') : 'Defeat them to open the way',
     );
   }
@@ -1765,7 +1911,7 @@ export class Game implements GmHost {
   private onBossKilled(e: Enemy): void {
     this.bosses = this.bosses.filter((b) => b !== e && !b.dead);
     if (this.bosses.length) {
-      this.ui.showBanner(`${e.def.name} falls`, `${this.bosses.length} left`, 1.6);
+      this.ui.showBanner(`${Mech.bossName(e)} falls`, `${this.bosses.length} left`, 1.6);
       return;
     }
     this.run.stagesCleared++;
@@ -1782,6 +1928,8 @@ export class Game implements GmHost {
       pk.magnet = true;
       pk.t = Math.max(pk.t, 2.5); // already fast
     }
+    // The last stage's final boss ends the run on the spot: no mopping up, no portal walk.
+    if (this.stageIndex === STAGES_PER_LEVEL - 1) { this.declareVictory(); return; }
     const remaining = this.enemies.some((o) => o !== e && !o.dead);
     if (remaining) {
       this.phase = 'mopping';
@@ -1789,6 +1937,37 @@ export class Game implements GmHost {
     } else {
       this.openPortal();
     }
+  }
+
+  /** The level is won: count the clear, bank the floor loot and end the run on VICTORY. Idempotent. */
+  private declareVictory(): void {
+    if (this.victory) return;
+    this.victory = true;
+    if (!this.lab) this.clearLevel();
+    const lost = this.bankFloorLoot();
+    const notes = [this.clearNote, lost ? `${lost} item${lost > 1 ? 's' : ''} left behind, bag full` : null];
+    this.gameOver(true, this.lab ? '' : notes.filter(Boolean).join(' · '));
+  }
+
+  /**
+   * The run ends where the boss fell, so nothing on the floor should be lost: diamonds and coins are
+   * taken, gear goes on (empty slot) or into the bag. XP orbs are skipped: a level-up would open cards.
+   * Returns how many items didn't fit.
+   */
+  private bankFloorLoot(): number {
+    const p = this.player;
+    for (const pk of this.pickups) if (pk.kind !== 'heal' && pk.kind !== 'xp') this.collect(pk, false);
+    let lost = 0;
+    for (const g of this.groundItems) {
+      const it = g.item;
+      if (!p.gear[it.slot]) p.equip(it);
+      else if (p.bag.length < BAG_SIZE) p.bag.push(it);
+      else lost++;
+      this.scene.remove(g.mesh);
+      g.label.remove();
+    }
+    this.groundItems = [];
+    return lost;
   }
 
   /** Puts the sealed portal on the floor, a walk away from the player. Idempotent. */
@@ -1814,9 +1993,8 @@ export class Game implements GmHost {
     // Boss loot is always free. Drop it beside the portal so the two don't overlap.
     const chestPos = this.world.nearestCell(pos.x + 2.4, pos.z);
     this.dropChest(chestPos.x, chestPos.z, true);
-    // The level counts as cleared here, not at the portal: a death while looting can't take it back.
-    if (last && !this.lab) this.clearLevel();
-    if (last) this.ui.showBanner('Level cleared', this.clearNote ?? 'Step into the portal to leave', 4);
+    // Normally the last boss ends the run before a portal opens; this covers a boss-less last stage (GM).
+    if (last) this.declareVictory();
     else this.ui.showBanner('Stage cleared', 'The portal is open');
   }
 
@@ -1824,7 +2002,7 @@ export class Game implements GmHost {
   private setPortalLook(open: boolean): void {
     const g = this.portal;
     if (!g) return;
-    const accent = PALETTES[this.level.palette].accent;
+    const accent = BIOMES[this.level.biome.a].accent;
     const [ring, disc, beam] = g.children as THREE.Mesh[];
     (ring.material as THREE.MeshBasicMaterial).color.set(open ? accent : 0x4a4e58);
     const dm = disc.material as THREE.MeshBasicMaterial;
@@ -1835,7 +2013,7 @@ export class Game implements GmHost {
 
   private makePortal(): THREE.Group {
     const g = new THREE.Group();
-    const color = PALETTES[this.level.palette].accent;
+    const color = BIOMES[this.level.biome.a].accent;
     const ring = new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.08, 4, 16), new THREE.MeshBasicMaterial({ color }));
     ring.rotation.x = Math.PI / 2;
     ring.position.y = 0.05;
@@ -1859,7 +2037,7 @@ export class Game implements GmHost {
       for (const pk of this.pickups) this.collect(pk, false);
       if (this.stageIndex >= STAGES_PER_LEVEL - 1) {
         this.transitioning = false;
-        this.gameOver(true);
+        this.declareVictory();
         return;
       }
       this.stageIndex++;
@@ -1891,11 +2069,11 @@ export class Game implements GmHost {
       if (style.core > 0) mesh.add(this.fx.halo(0xffffff, style.core, 0.6));
     }
     this.scene.add(mesh);
-    this.projectiles.push({ mesh, vx: dx * speed, vz: dz * speed, dmg, friendly, pierce, life: range / speed, radius, hit: new Set(), knock, color, explode, heft, style, trail: 0, flyY, settle: Math.abs(y - flyY) / MUZZLE_SETTLE, src: extra.src, spell: extra.spell, onEnd: extra.onEnd });
+    this.projectiles.push({ mesh, vx: dx * speed, vz: dz * speed, dmg, friendly, pierce, life: range / speed, radius, hit: new Set(), knock, color, explode, heft, style, trail: 0, flyY, settle: Math.abs(y - flyY) / MUZZLE_SETTLE, src: extra.src, spell: extra.spell, onEnd: extra.onEnd, onHitPlayer: extra.onHitPlayer });
   }
 
-  enemyShoot(x: number, y: number, z: number, dx: number, dz: number, speed: number, dmg: number, color: number, _src: Enemy): void {
-    this.spawnProjectile(x, y, z, dx, dz, speed * ENEMY_SHOT_SPEED, dmg, false, 0, 16, color, 0, this.geoOrb, 0.2, 0, 0, ENEMY_TRAIL);
+  enemyShoot(x: number, y: number, z: number, dx: number, dz: number, speed: number, dmg: number, color: number, _src: Enemy, extra: ProjectileExtra = {}): void {
+    this.spawnProjectile(x, y, z, dx, dz, speed * ENEMY_SHOT_SPEED, dmg, false, 0, 16, color, 0, this.geoOrb, 0.2, 0, 0, ENEMY_TRAIL, y, extra);
   }
 
   /** Glow trail + loose embers, one puff per `spacing` units travelled, so the line stays even at any speed or frame rate. */
@@ -1947,7 +2125,7 @@ export class Game implements GmHost {
           if (dx * dx + dz * dz > rr * rr) continue;
           pr.hit.add(e);
           const sp = Math.hypot(pr.vx, pr.vz);
-          this.damageEnemy(e, pr.dmg, pr.vx / sp, pr.vz / sp, { knock: pr.knock, heft: pr.heft, src: pr.src, spell: pr.spell });
+          this.damageEnemy(e, pr.dmg, pr.vx / sp, pr.vz / sp, { knock: pr.knock, heft: pr.heft, src: pr.src, spell: pr.spell, ranged: true });
           if (pr.explode > 0) { kill = true; break; }
           if (pr.pierce-- <= 0) { kill = true; break; }
         }
@@ -1955,6 +2133,7 @@ export class Game implements GmHost {
         const dx = p.pos.x - pos.x, dz = p.pos.z - pos.z, rr = p.radius + pr.radius;
         if (dx * dx + dz * dz < rr * rr && p.invuln <= 0) {
           this.damagePlayer(pr.dmg, null);
+          pr.onHitPlayer?.();
           this.fx.burst(pos, pr.color, 8, 3, 0.35);
           kill = true;
         }
@@ -2184,6 +2363,57 @@ export class Game implements GmHost {
   }
 
   // ─── Chests ────────────────────────────────────────────────
+  /** Names whatever the cursor rests on: HUD first, then chests, pickups, shrines, totems, the portal and foes. */
+  private updateHoverTip(dt: number): void {
+    const t: WorldTarget[] = [];
+    const at = (o: THREE.Vector3, dy: number) => o.clone().setY(o.y + dy);
+    for (const c of this.chests) {
+      const cost = this.nextChestCost;
+      t.push({ id: c, pos: at(c.mesh.position, 0.45), radius: 0.8, priority: 0.3, tip: (): Tip => c.free
+        ? { name: 'Loot chest', color: '#ffe680', desc: 'Free. Walk onto it to pick a card.' }
+        : { name: c.locked ? 'Locked chest' : 'Chest', color: c.locked ? '#c9c9c9' : '#ffc84a',
+          desc: `Walk onto it to pick a card. Costs ${cost} coins (you have ${this.coins}).` } });
+    }
+    const PICKUP: Record<PickupKind, Tip> = {
+      xp: { name: 'Experience orb', color: '#4fc3ff', desc: 'Fills your XP bar. Fill it to level up.' },
+      heal: { name: 'Health orb', color: '#ff4d6d', desc: 'Restores some health.' },
+      coin: { name: 'Coin', color: '#ffc84a', desc: 'Run currency for chests. Lost when the run ends.' },
+      diamond: { name: 'Diamond', color: '#7fe9ff', desc: 'Kept between runs. Spend it at the forge in camp.' },
+    };
+    for (const pk of this.pickups) t.push({ id: pk, pos: pk.mesh.position, radius: 0.45, tip: () => PICKUP[pk.kind] });
+    for (const g of this.groundItems) {
+      t.push({ id: g, pos: at(g.mesh.position, 0.3), radius: 0.6, priority: 0.2, tip: () => ({
+        name: g.item.name, color: RARITY_COLOR[g.item.rarity], desc: `${g.item.rarity} ${g.item.slot}. Walk over it to pick it up.` }) });
+    }
+    for (const s of this.shrines) {
+      t.push({ id: s, pos: at(s.pos, 0.9), radius: 1.1, priority: 0.2, tip: () => ({ name: 'Charge shrine', color: '#c792ff',
+        desc: `Stand in its circle until it fills: a free card pick, but foes get +${Math.round(SHRINE_CURSE * 100)}% HP and damage for the run. ${Math.round(s.charge * 100)}% charged.` }) });
+    }
+    for (const tm of this.totems) {
+      t.push({ id: tm, pos: at(tm.pos, 0.8), radius: 0.7, priority: 0.2, tip: () => ({ name: 'Healing totem', color: '#5cff8a', desc: 'Walk into it to heal.' }) });
+    }
+    if (this.portal) {
+      const open = this.portalOpen;
+      t.push({ id: this.portal, pos: at(this.portal.position, 1), radius: 1.3, tip: () => ({ name: open ? 'Portal' : 'Sealed portal', color: '#7fe9ff',
+        desc: open ? 'Walk in to go to the next stage.' : 'Opens once the boss and every foe are dead.' }) });
+    }
+    // Regular mobs only while not attacking: the cursor is the aim, so it sits on foes all fight long.
+    const calm = !this.input.mouseDown;
+    for (const e of this.enemies) {
+      const big = e.def.boss || e.elite;
+      if (!big && !calm) continue;
+      t.push({ id: e, pos: e.pos.clone().setY(e.y + e.def.height * e.size * 0.5), radius: Math.max(0.45, e.radius * e.size), priority: big ? 0.1 : 0,
+        tip: () => ({ name: e.def.boss ? e.def.name : e.elite ? `Elite ${e.def.name}` : e.def.name, color: e.def.boss || e.elite ? '#ffd23f' : '#ff8a8a',
+          desc: `${Math.ceil(e.hp)} / ${Math.ceil(e.maxHp)} HP${e.def.boss ? '' : e.elite ? '. Tougher; drops a free loot chest.' : ''}` }) });
+    }
+    // Screen pixels per world unit at the player's depth, so hover reach matches object size at any zoom.
+    const p = this.player;
+    v1.set(p.pos.x, p.y, p.pos.z).project(this.camera);
+    v2.setFromMatrixColumn(this.camera.matrixWorld, 0).add(v3.set(p.pos.x, p.y, p.pos.z)).project(this.camera);
+    const pxPerUnit = Math.hypot((v2.x - v1.x) * 0.5 * innerWidth, (v2.y - v1.y) * 0.5 * innerHeight);
+    this.hoverTip.update(dt, this.input.mouseX, this.input.mouseY, this.camera, t, pxPerUnit);
+  }
+
   /** Spawns a chest. Ambient chests (free = false) charge coins; boss and elite loot opens for free. */
   private dropChest(x: number, z: number, free = false): void {
     const c = this.world.nearestCell(x, z);
@@ -2344,14 +2574,20 @@ export class Game implements GmHost {
     const p = this.player;
     const rand = () => this.rng.next();
     const ups = weaponUpgradeCards(p);
-    if (!ups.length) return rollCardOffer(availableCards(p), 3, rand);
-    const offer = rollCardOffer(availableCards(p), 2, rand);
-    offer.splice(this.rng.int(0, offer.length), 0, this.rng.pick(ups));
-    return offer;
+    let offer = !ups.length ? rollCardOffer(availableCards(p), 3, rand) : rollCardOffer(availableCards(p), 2, rand);
+    if (ups.length) offer.splice(this.rng.int(0, offer.length), 0, this.rng.pick(ups));
+    // A duo the hero just unlocked always shows up, so building toward one pays off visibly.
+    const duos = availableDuos(p).filter((d) => !offer.includes(d));
+    if (duos.length && !offer.some((c) => c.requires)) {
+      const slot = offer.findIndex((c) => !c.id.startsWith(WEAPON_UP_PREFIX));
+      offer = [...offer];
+      offer.splice(slot < 0 ? offer.length : slot, slot < 0 ? 0 : 1, this.rng.pick(duos));
+    }
+    return offer.slice(0, 3);
   }
 
   /** A chest is a free pick of three cards. */
-  private openChest(): void {
+  private openChest(title = 'Chest'): void {
     const p = this.player;
     const offer = this.rollChestOffer();
     if (!offer.length) { p.heal(p.stats.maxHp * 0.5); return; }
@@ -2359,7 +2595,36 @@ export class Game implements GmHost {
     this.offerSource = 'chest';
     this.state = 'levelup';
     this.ui.clearPointers();
-    this.ui.showCards(this.offer, p, (i) => this.pickCard(i), () => this.reroll(), false, 'Chest');
+    this.ui.showCards(this.offer, p, (i) => this.pickCard(i), () => this.reroll(), false, title);
+  }
+
+  // ─── Charge shrines ────────────────────────────────────────
+  private updateShrines(dt: number): void {
+    if (!this.gmFrozen && this.phase === 'clearing' && this.shrinesLeft > 0 && (this.shrineTimer -= dt) <= 0) {
+      this.shrinesLeft--;
+      // Far by walking path: getting there and holding the circle is the cost.
+      const c = this.findSpawnCell(14, 28, 2);
+      const s = new Shrine(c.x, this.world.floorY(c.x, c.z), c.z);
+      this.scene.add(s.group);
+      this.shrines.push(s);
+      this.ui.showBanner('A shrine awakens', `Hold its circle: a free card, foes +${Math.round(SHRINE_CURSE * 100)}% for the run`, 2);
+    }
+    const p = this.player;
+    for (let i = this.shrines.length - 1; i >= 0; i--) {
+      const s = this.shrines[i];
+      const inside = Math.hypot(p.pos.x - s.pos.x, p.pos.z - s.pos.z) < SHRINE_RADIUS && Math.abs(p.y - s.pos.y) < LEVEL_H * 1.5;
+      if (inside && !s.done && this.rng.chance(dt * 12)) this.fx.burst(v1.set(s.pos.x, s.pos.y + 1, s.pos.z), SHRINE_COLOR, 1, 2, 0.4);
+      if (!s.update(dt, inside)) continue;
+      this.run.curses++;
+      this.fx.burst(v1.set(s.pos.x, s.pos.y + 1, s.pos.z), SHRINE_COLOR, 40, 5, 0.8);
+      this.fx.ring(s.pos.x, s.pos.y + 0.05, s.pos.z, SHRINE_RADIUS + 0.4, SHRINE_COLOR, 0.5);
+      this.addShake(0.3);
+      this.scene.remove(s.group);
+      s.dispose();
+      this.shrines.splice(i, 1);
+      this.ui.showBanner('The shrine answers', `Curse ×${this.run.curses}: foes +${Math.round(SHRINE_CURSE * 100 * this.run.curses)}%`, 1.6);
+      if (this.state === 'playing') this.openChest('Shrine');
+    }
   }
 
   // ─── Healing totems ────────────────────────────────────────
@@ -2404,6 +2669,7 @@ export class Game implements GmHost {
       b.push({ x: e.pos.x, z: e.pos.z, kind, dy: Math.round((e.y - p.y) / LEVEL_H) });
     }
     for (const t of this.totems) b.push({ x: t.pos.x, z: t.pos.z, kind: 'totem' });
+    for (const s of this.shrines) b.push({ x: s.pos.x, z: s.pos.z, kind: 'shrine' });
     if (this.portal) b.push({ x: this.portal.position.x, z: this.portal.position.z, kind: this.portalOpen ? 'portal' : 'portalSealed' });
     this.radar.draw(dt, p.pos.x, p.pos.z, p.aim.x, p.aim.z, b);
     this.updateEdgePointers();
@@ -2413,12 +2679,15 @@ export class Game implements GmHost {
   private updateEdgePointers(): void {
     this.camera.updateMatrixWorld();
     const p = this.player;
-    const margin = 44;
     const w = innerWidth, h = innerHeight;
+    // The HUD clearances below are desktop px; on landscape phones the HUD is zoomed to 0.62 (style.css),
+    // so shrink them with it, or they eat most of a ~390px-tall screen.
+    const s = this.phoneHud.matches ? 0.62 : 1;
+    const margin = 44 * s;
     // Keep arrows out of HUD: top bar, bottom bars, and radar at bottom-left.
     const right = w - margin;
-    const top = 110;
-    const bottom = h - 150;
+    const top = 110 * s;
+    const bottom = h - 150 * s;
     const ptrs: EdgePointer[] = [];
     const cx = w * 0.5, cy = h * 0.5;
 
@@ -2429,7 +2698,7 @@ export class Game implements GmHost {
       const sx = (v1.x * 0.5 + 0.5) * w;
       const sy = (-v1.y * 0.5 + 0.5) * h;
       // Radar sits bottom-left; give it extra clearance only in that corner.
-      const left = sy > h - 260 ? 250 : margin;
+      const left = sy > h - 260 * s ? 250 * s : margin;
       const onScreen = !behind && v1.z > -1 && sx >= left && sx <= right && sy >= top && sy <= bottom;
       if (onScreen) return;
 
@@ -2452,6 +2721,7 @@ export class Game implements GmHost {
     };
 
     for (const t of this.totems) push(t.pos.x, t.pos.y + 0.9, t.pos.z, 'heal');
+    for (const s of this.shrines) push(s.pos.x, s.pos.y + 0.9, s.pos.z, 'shrine');
     for (const c of this.chests) push(c.mesh.position.x, c.mesh.position.y + 0.5, c.mesh.position.z, 'chest', c.free || this.coins >= this.nextChestCost);
     if (this.portal && this.portalOpen) push(this.portal.position.x, this.portal.position.y + 0.5, this.portal.position.z, 'portal');
     for (const b of this.bosses) if (!b.dead) push(b.pos.x, b.y + 1.2, b.pos.z, 'boss', undefined, b.def.kind === 'warden' ? 'elite' : 'boss');
@@ -2558,7 +2828,10 @@ export class Game implements GmHost {
       diamonds: this.meta.diamonds,
       chestCost: this.nextChestCost,
       auras: [...this.auras.active],
+      resonance: this.setFx.resonant.flatMap((r, i) => (r ? [i] : [])),
       dash: 1 - Math.max(0, p.dashCd) / p.stats.dashCooldown,
+      momentum: this.momentum.value,
+      curses: this.run.curses,
       spell: this.spellHud(),
       cast: this.spells.castHud(),
       cards: p.cardStacks,

@@ -35,7 +35,9 @@ export interface Meta {
   metal: number;
 }
 
-const KEY = 'hacknslash.meta.v1';
+const KEY = 'trufix.meta.v1';
+/** Key from before the rename to Trufix: read once so old saves carry over, removed on the next save. */
+const OLD_KEY = 'hacknslash.meta.v1';
 
 function defaults(): Meta {
   return {
@@ -53,7 +55,7 @@ function defaults(): Meta {
 export function loadMeta(): Meta {
   const d = defaults();
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = localStorage.getItem(KEY) ?? localStorage.getItem(OLD_KEY);
     if (!raw) return d;
     const m = JSON.parse(raw) as Partial<Meta> & { tier?: number };
     // Old saves had one global tier ladder instead of levels. Each tier above Novice meant a Colossus
@@ -68,6 +70,7 @@ export function loadMeta(): Meta {
 
 export function saveMeta(m: Meta): void {
   localStorage.setItem(KEY, JSON.stringify(m));
+  localStorage.removeItem(OLD_KEY);
 }
 
 export function xpForAccountLevel(level: number): number {

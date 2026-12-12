@@ -195,7 +195,7 @@ With levels, sets and weapon tiers added, one screen can't hold it all.
 **New:** a camp screen with a tab bar. Header and footer stay on every tab.
 
 ```
-┌ Hack & Slash ─────────────────── Acc. lvl 12 ▰▰▰▱ · ◆ 34 diamonds · ▣ 210 metal · ✦ 3 tempers ┐
+┌ Trufix ───────────────────────── Acc. lvl 12 ▰▰▰▱ · ◆ 34 diamonds · ▣ 210 metal · ✦ 3 tempers ┐
 │  [ Play ]  [ Hero ]  [ Forge ]  [ Sets ]  [ Talents • 2 ]                                   │
 ├──────────────────────────────────────────────────────────────────────────────────────────────┤
 │                         (active section, see below)                                          │

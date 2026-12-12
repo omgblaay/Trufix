@@ -1,5 +1,5 @@
 {
-  "name": "hack-and-slash",
+  "name": "trufix",
   "private": true,
   "version": "0.1.0",
   "type": "module",
@@ -12,7 +12,9 @@
   "dependencies": {
     "@fontsource/bbh-sans-bartle": "^5.3.1",
     "@fontsource/inter": "^5.3.1",
+    "@fontsource/nosifer": "^5.3.1",
     "@fontsource/rajdhani": "^5.3.1",
+    "@fontsource/unbounded": "^5.3.1",
     "three": "^0.187.0"
   },
   "devDependencies": {

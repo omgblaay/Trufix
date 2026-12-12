@@ -5,7 +5,8 @@
  * Stage contents (elites, bosses) come from one rule in `stagesFor` so the ramp is easy to
  * read and tune; override a level's `stages` by hand where it needs its own character.
  */
-import { PALETTES, STAGE_WAVE_TIME, type EnemyKind } from './config';
+import { STAGE_WAVE_TIME, type EnemyKind } from './config';
+import type { BiomeId, BiomeMix } from './biomes';
 import { PAIR_SLOTS, SETS, type SetDef, type SetSlot } from './sets';
 
 export const DIFFICULTIES = ['Easy', 'Normal', 'Hard', 'Brutal', 'Nightmare'] as const;
@@ -29,13 +30,56 @@ export interface FoeMix {
   label: string;
 }
 
+/**
+ * How many foes a level fields. `size` scales the shared crowd curve (crowdCap); `pack` is how many
+ * arrive per spawn burst. Set from the level's biomes, because some biome twists add bodies on
+ * their own (meadow grunts come in threes, abyss grunts split) and the count has to absorb that.
+ */
+export interface Crowd {
+  size: number;
+  pack: [number, number];
+}
+
+const BIOME_CROWD: Record<BiomeId, Crowd> = {
+  quarry: { size: 1, pack: [3, 6] },
+  meadow: { size: 0.7, pack: [2, 4] }, // each grunt is a pack of three already
+  frost: { size: 1, pack: [3, 6] },
+  volcanic: { size: 0.9, pack: [3, 5] }, // footprints and lava pools crowd the floor instead
+  elven: { size: 1, pack: [3, 6] },
+  city: { size: 1, pack: [4, 7] }, // shieldbearers come as a wall
+  neon: { size: 0.9, pack: [2, 5] }, // blinkers close distance fast
+  abyss: { size: 0.85, pack: [3, 6] }, // grunts split in two
+};
+
+/** A mixed level averages its two biomes. */
+function crowdFor(mix: BiomeMix): Crowd {
+  const a = BIOME_CROWD[mix.a], b = mix.b ? BIOME_CROWD[mix.b] : a;
+  return {
+    size: (a.size + b.size) / 2,
+    pack: [Math.round((a.pack[0] + b.pack[0]) / 2), Math.round((a.pack[1] + b.pack[1]) / 2)],
+  };
+}
+
+/** Hard ceiling on foes at once at size 1 (keeps the frame rate and the screen readable). */
+export const CROWD_MAX = 85;
+
+/**
+ * Foes allowed alive at once: grows with how far into the level list the stage is (`levelId` and
+ * stage index, never difficulty) and over the stage's waves (`progress` 0 → 1), scaled by the level's size.
+ */
+export function crowdCap(l: LevelDef, stageIndex: number, progress: number): number {
+  const depth = l.id - 1 + stageIndex;
+  return Math.round(Math.min(CROWD_MAX, 26 + 3 * depth + 40 * progress) * l.crowd.size);
+}
+
 export interface LevelDef {
   /** 1..20 */
   id: number;
   name: string;
   mix: FoeMix;
-  /** Index into PALETTES. */
-  palette: number;
+  crowd: Crowd;
+  /** The level's look: one biome, or two mixed by region. */
+  biome: BiomeMix;
   stages: StageDef[];
   set: SetDef;
   /** The three set pieces this level drops. */
@@ -67,6 +111,23 @@ const MIXES: FoeMix[] = [
 ];
 
 /**
+ * One look per level. Pairs share a home biome; a mix on the second level of a pair either
+ * leads into the next pair's biome (2, 8, 14) or blends in a darker one late in the list.
+ */
+const LOOKS: BiomeMix[] = [
+  { a: 'quarry' }, { a: 'quarry', b: 'meadow' },
+  { a: 'frost' }, { a: 'frost', b: 'quarry' },
+  { a: 'volcanic' }, { a: 'volcanic', b: 'city' },
+  { a: 'meadow' }, { a: 'meadow', b: 'elven' },
+  { a: 'elven' }, { a: 'elven', b: 'abyss' },
+  { a: 'city' }, { a: 'city', b: 'volcanic' },
+  { a: 'neon' }, { a: 'neon', b: 'frost' },
+  { a: 'frost', b: 'abyss' }, { a: 'abyss', b: 'city' },
+  { a: 'volcanic', b: 'abyss' }, { a: 'city', b: 'neon' },
+  { a: 'abyss' }, { a: 'abyss', b: 'volcanic' },
+];
+
+/**
  * Seconds of waves per stage: the first levels are short so a first run is ~8 minutes,
  * the full 130 s from level 7 on.
  */
@@ -90,7 +151,8 @@ export const LEVELS: LevelDef[] = NAMES.map((name, i) => ({
   id: i + 1,
   name,
   mix: MIXES[Math.floor(i / 2)],
-  palette: Math.floor(i / 2) % PALETTES.length,
+  biome: LOOKS[i],
+  crowd: crowdFor(LOOKS[i]),
   stages: stagesFor(i),
   set: SETS[Math.floor(i / 2)],
   setSlots: PAIR_SLOTS[i % 2],

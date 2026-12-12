@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { hpTickScale, WORLD_MIN_MINOR_GAP_RPX } from './hpTicks';
 
 const bgGeo = new THREE.PlaneGeometry(1, 1);
 // depthTest off: bars stay readable even when the unit stands behind a wall.
@@ -7,7 +8,7 @@ const bgMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, 
 const fillMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthTest: false, depthWrite: false });
 // White "lost HP" chunk shown briefly after damage, then drained.
 const trailMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, depthTest: false, depthWrite: false });
-// HP tick marks (10/100) drawn on the bar geometry so they follow the bar in world space.
+// HP tick marks (minor/major, see hpTicks.ts) drawn on the bar geometry so they follow the bar in world space.
 const tick10Mat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.4, depthTest: false, depthWrite: false });
 const tick100Mat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.6, depthTest: false, depthWrite: false });
 const tickGeos = new Map<string, THREE.BufferGeometry>();
@@ -173,10 +174,11 @@ export class HpBar {
     this.tickPx = px;
     if (this.ticks10) { this.group.remove(this.ticks10); this.ticks10 = null; }
     if (this.ticks100) { this.group.remove(this.ticks100); this.ticks100 = null; }
-    // Mutually exclusive: small pools get half-height 10hp marks (hanging from the
-    // top edge), big pools only full-height 100hp marks — 1000hp past 1000 max.
-    const use10 = m < 150;
-    const g10 = use10 ? tickGeo(m, 10, this.baseWidth, px, 0) : null;
+    // Same scale as the HUD bar: short marks every `minor` HP hanging from the top,
+    // full-height marks every `major`. Picked from the bar's width in render pixels.
+    const scale = hpTickScale(m, this.baseWidth / px, WORLD_MIN_MINOR_GAP_RPX);
+    // Both hang from the top edge: minor 30% of the bar height, major 70%.
+    const g10 = tickGeo(m, scale.minor, this.baseWidth, px, 0.5 - 0.3);
     if (g10?.getIndex()) {
       this.ticks10 = new THREE.Mesh(g10, tick10Mat);
       this.ticks10.scale.set(1, this.height, 1);
@@ -184,11 +186,10 @@ export class HpBar {
       this.ticks10.renderOrder = 22;
       this.group.add(this.ticks10);
     }
-    const g100 = use10 ? null : tickGeo(m, m > 1000 ? 1000 : 100, this.baseWidth, px * 2);
+    const g100 = tickGeo(m, scale.major, this.baseWidth, px * 2, 0.5 - 0.7);
     if (g100?.getIndex()) {
       this.ticks100 = new THREE.Mesh(g100, tick100Mat);
-      // Slightly taller for "big" 100hp marks.
-      this.ticks100.scale.set(1, this.height * 1.2, 1);
+      this.ticks100.scale.set(1, this.height, 1);
       this.ticks100.position.z = 0.004;
       this.ticks100.renderOrder = 23;
       this.group.add(this.ticks100);

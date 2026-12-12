@@ -13,7 +13,9 @@ export interface Stash {
   backpack: Item[];
 }
 
-const KEY = 'hacknslash.stash.v1';
+const KEY = 'trufix.stash.v1';
+/** Key from before the rename to Trufix: read once so old saves carry over, removed on the next save. */
+const OLD_KEY = 'hacknslash.stash.v1';
 
 export function emptyGear(): Record<Slot, Item | null> {
   return { weapon: null, helm: null, chest: null, gloves: null, boots: null, amulet: null, ring: null };
@@ -29,7 +31,7 @@ function valid(it: unknown): it is Item {
 export function loadStash(): Stash {
   const s: Stash = { gear: emptyGear(), backpack: [] };
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = localStorage.getItem(KEY) ?? localStorage.getItem(OLD_KEY);
     if (raw) {
       const d = JSON.parse(raw) as Partial<Stash>;
       for (const slot of SLOTS) {
@@ -45,6 +47,7 @@ export function loadStash(): Stash {
 
 export function saveStash(s: Stash): void {
   localStorage.setItem(KEY, JSON.stringify(s));
+  localStorage.removeItem(OLD_KEY);
 }
 
 /** Weapon kind the loadout descends with. */

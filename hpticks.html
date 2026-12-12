@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Trufix · HP ticks</title>
+  </head>
+  <body class="hpt">
+    <header>
+      <h1>HP bar ticks</h1>
+      <label>Bar width <input id="w" type="range" min="200" max="600" step="10" value="600" /> <b id="wv"></b> px</label>
+      <label>Min minor gap <input id="g" type="range" min="1" max="20" step="0.5" value="8" /> <b id="gv"></b> px</label>
+      <label>Max HP <input id="hp" type="number" min="10" step="10" value="150" /></label>
+      <label>Player-bar gap <input id="wg" type="range" min="1" max="10" step="1" value="3" /> <b id="wgv"></b> render px</label>
+      <label>Screen height <input id="sh" type="number" min="300" step="10" value="1080" /> px</label>
+      <label>HP <input id="cur" type="range" min="0" max="100" value="70" />%</label>
+    </header>
+    <main id="rows"></main>
+    <script type="module" src="/src/hpticksPage.ts"></script>
+  </body>
+</html>

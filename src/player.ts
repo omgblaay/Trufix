@@ -349,6 +349,10 @@ function flipCurve(t: number): number {
 }
 /** Share of the airtime the flip's turn takes; the rest is spent upright, reaching for the floor. */
 const FLIP_OPEN = 0.82;
+/** How fast the drawn body turns to the aim (1/s): a 180° flick is mostly done in ~0.12 s. */
+const BODY_TURN = 22;
+/** Fastest the drawn body turns (rad/s): 180° in ~0.18 s. */
+const BODY_TURN_MAX = 18;
 
 export class Player {
   readonly radius = 0.32;
@@ -454,6 +458,13 @@ export class Player {
   private wZ = 0.06;
   /** How much the weapon's yaw winds the torso (0..1); the sword lets go of it at rest. */
   private twistW = 1;
+  /** Torso twist of the last sword swing or guard, held while twistW fades it after the swing. */
+  private swingTw = 0;
+  /**
+   * World yaw the body is drawn facing: follows the aim quickly but never in one frame. Running
+   * past the cursor swings the aim through ~180° in a frame, which snapped the upper body round.
+   */
+  private bodyYaw = NaN;
   /** Current step heave (0..1, scaled by walking and the sword brace); see SWORD_HEAVE. */
   private heave = 0;
   /** Sword slam bookkeeping: done = this swing's blade has hit the floor; pending = not yet reported. */
@@ -840,7 +851,13 @@ export class Player {
     // Legs face where we run, not where we aim. Running more than ~90° away from the aim,
     // they turn back toward the aim side and backpedal instead of twisting the hips around;
     // the ±0.35 rad band keeps strafing near 90° from flipping between the two every frame.
-    const aimYaw = Math.atan2(ax, az);
+    const aimTarget = Math.atan2(ax, az);
+    if (Number.isNaN(this.bodyYaw)) this.bodyYaw = aimTarget;
+    // Eased, and capped at BODY_TURN_MAX so a flick reads as a fast turn, not a one-frame snap.
+    const turn = wrapAngle(aimTarget - this.bodyYaw) * (1 - Math.exp(-dt * BODY_TURN));
+    const cap = BODY_TURN_MAX * dt;
+    this.bodyYaw = wrapAngle(this.bodyYaw + Math.max(-cap, Math.min(cap, turn)));
+    const aimYaw = this.bodyYaw;
     let legTarget = aimYaw;
     if (moving && (mx !== 0 || mz !== 0)) {
       const moveYaw = Math.atan2(mx, mz);
@@ -937,7 +954,11 @@ export class Player {
     // in would leave the blade sweeping through the body.
     if (id !== 'sword' || this.swingT > 0 || this.guard) this.twistW = 1;
     else this.twistW *= Math.exp(-dt * 6);
-    p.twist = sp ? sp.twist : this.twistW * swingTwist(wrapAngle(this.wYaw));
+    // Read the twist off the blade only while it is under the swing's control. Settling back to the
+    // carry, the blade goes round behind the hero, and swingTwist's ±π wrap would flip the torso
+    // from −0.7 to +0.7 in one frame; instead the swing's last twist just fades out with twistW.
+    if (id === 'sword' && (this.swingT > 0 || this.guard)) this.swingTw = swingTwist(wrapAngle(this.wYaw));
+    p.twist = sp ? sp.twist : this.twistW * (id === 'sword' ? this.swingTw : swingTwist(wrapAngle(this.wYaw)));
     p.hunch = (heavy && this.swingT === 0 ? 0.18 : 0.06) + (sp ? sp.hunch : melee ? 0.2 * k : 0);
     p.chest = 0; // brace() sets it while the greatsword drags
     p.spread = 0.12 + (melee ? 0.22 * k : 0) + (heavy ? 0.06 : 0);

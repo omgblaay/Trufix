@@ -341,9 +341,14 @@ const vFlip = new THREE.Vector3();
  * to the fraction of the full forward turn done so far (0 → 1).
  */
 function flipCurve(t: number): number {
-  // TODO(human)
-  return t;
+  // Eases in off the take-off, whips through the tuck, and eases out. The turn is done by
+  // FLIP_OPEN of the airtime, so the body is upright and opened out before the feet land
+  // instead of still rotating into the floor.
+  const u = Math.min(1, Math.max(0, t / FLIP_OPEN));
+  return u * u * u * (u * (6 * u - 15) + 10); // smootherstep: zero speed and acceleration at both ends
 }
+/** Share of the airtime the flip's turn takes; the rest is spent upright, reaching for the floor. */
+const FLIP_OPEN = 0.82;
 
 export class Player {
   readonly radius = 0.32;

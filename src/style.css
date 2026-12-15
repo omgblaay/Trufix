@@ -612,19 +612,8 @@ h2.dead { color: #ffb3aa; text-shadow: 0 0 22px rgba(255, 90, 74, 0.8); }
 .inv-body { grid-template-columns: 240px 1fr 240px; }
 @media (max-width: 900px) { .inv-body { grid-template-columns: 1fr; } }
 
-/* ── Difficulty tiers ── */
 .descend-box { display: flex; align-items: center; gap: 14px; flex: 0 0 auto; justify-content: flex-end; }
 .menu-foot .keys { flex: 1 1 240px; min-width: 0; }
-.tiers { display: flex; align-items: stretch; gap: 4px; }
-.tier-power { align-self: center; margin-right: 6px; font: 600 12px var(--display); letter-spacing: 0.04em; text-transform: uppercase; color: var(--dim); }
-.tier-power b { color: var(--gold); font-size: 15px; margin-left: 4px; }
-.tier { display: flex; flex-direction: column; align-items: center; gap: 1px; min-width: 62px; padding: 5px 7px; border-radius: 3px; border: 1px solid rgba(255, 255, 255, 0.08); background: rgba(255, 255, 255, 0.03); color: var(--ink); }
-.tier b { font: 700 13px var(--display); letter-spacing: 0.04em; }
-.tier small { font-size: 10px; color: var(--dim); }
-.tier:hover:not([aria-disabled="true"]) { background: rgba(255, 255, 255, 0.08); }
-.tier.sel { border-color: var(--seam); box-shadow: 0 0 10px rgba(255, 207, 90, 0.35); }
-.tier.hard small { color: var(--ember); }
-.tier[aria-disabled="true"] { opacity: 0.35; cursor: not-allowed; }
 @media (max-width: 1100px) { .descend-box { flex-wrap: wrap; } }
 
 /* ── Item icons and rarity names ── */
@@ -679,13 +668,6 @@ h2.dead { color: #ffb3aa; text-shadow: 0 0 22px rgba(255, 90, 74, 0.8); }
 .foot-sum em.low { color: var(--ember); }
 
 /* Play */
-.tiers.big { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-.tiers.big .tier { align-items: flex-start; gap: 4px; padding: 14px 16px; min-height: 92px; text-align: left; }
-.tiers.big .tier b { font-size: 20px; }
-.tiers.big .tier small { font-size: 12px; }
-.tier-note { font-size: 12px; color: var(--dim); }
-.tiers.big .tier.hard .tier-note { color: var(--ember); }
-@media (max-width: 700px) { .tiers.big { grid-template-columns: repeat(2, 1fr); } }
 
 /* Hero: the backpack sits beside the doll */
 .tab-hero .menu-main { grid-template-rows: minmax(0, 1fr); align-items: stretch; }
@@ -811,12 +793,6 @@ h2.dead { color: #ffb3aa; text-shadow: 0 0 22px rgba(255, 90, 74, 0.8); }
 .lvl-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
 .lvl-name { margin: 0; display: flex; flex-direction: column; font: 700 30px/1.05 var(--display); color: var(--ink); }
 .lvl-name small { font-size: 11px; letter-spacing: 0.07em; text-transform: uppercase; color: var(--dim); margin-bottom: 4px; }
-.diff-btn { display: grid; grid-template-columns: auto auto; grid-template-rows: auto auto; column-gap: 14px; align-items: baseline; padding: 8px 14px; border-radius: 4px; border: 1px solid var(--seam); background: rgba(255, 207, 90, 0.06); color: var(--ink); text-align: left; box-shadow: 0 0 10px rgba(255, 207, 90, 0.2); }
-.diff-btn small { grid-column: 1 / -1; font-size: 10px; letter-spacing: 0.07em; text-transform: uppercase; color: var(--dim); }
-.diff-btn b { font: 700 20px var(--display); }
-.diff-btn span { font-size: 12px; color: var(--dim); }
-.diff-btn.hard span { color: var(--ember); }
-.diff-btn:hover { background: rgba(255, 207, 90, 0.12); }
 
 .set-line h4 { margin: 0 0 8px; font: 700 12px var(--display); letter-spacing: 0.07em; text-transform: uppercase; color: #8fdc8a; }
 .set-line h4 em { margin-left: 6px; font-style: normal; letter-spacing: 0.06em; color: var(--dim); }
@@ -826,19 +802,13 @@ h2.dead { color: #ffb3aa; text-shadow: 0 0 22px rgba(255, 90, 74, 0.8); }
 .set-card b { font: 700 18px/1.15 var(--display); color: #cfeecb; }
 .set-card small { font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--dim); }
 
-.stage-list { list-style: none; margin: auto 0 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+.stage-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
 .stage-list li { display: flex; flex-direction: column; gap: 1px; padding: 6px 8px; border-radius: 3px; background: rgba(255, 255, 255, 0.03); font-size: 12px; color: var(--dim); }
 .stage-list li b { font: 700 12px var(--display); color: var(--ink); }
 .stage-list li .boss { color: #ff8a7a; }
 .stage-list li.final { border: 1px solid rgba(255, 90, 74, 0.35); }
 
 /* Difficulty picker */
-.diff-box { width: min(560px, 100%); }
-.diff-box .tiers.big { grid-template-columns: 1fr; gap: 6px; }
-.diff-box .tier { display: grid; grid-template-columns: 1fr auto; column-gap: 8px; min-height: 0; padding: 10px 14px; text-align: left; }
-.diff-box .tier b { font-size: 18px; }
-.diff-box .tier small { justify-self: end; align-self: center; }
-.diff-box .tier .tier-note { grid-column: 1 / -1; }
 h2.won { color: var(--gold); text-shadow: 0 0 18px rgba(255, 207, 90, 0.5); }
 
 /* Pause: controls reference */
@@ -854,7 +824,12 @@ h2.won { color: var(--gold); text-shadow: 0 0 18px rgba(255, 207, 90, 0.5); }
 .inv-tip .tip-bonus.on { color: #5ee08a; }
 .set-card.owned { border-color: rgba(94, 224, 138, 0.6); box-shadow: 0 0 16px -6px rgba(94, 224, 138, 0.6); }
 .set-card:not(.owned) b { color: #9db89a; }
-.set-stats { font-size: 12px; color: #aeb5bb; }
+/* Not found yet: greyed out, so the pieces you still need read as missing at a glance. */
+.set-card:not(.owned) { border-color: rgba(255, 255, 255, 0.08); background: rgba(255, 255, 255, 0.02); filter: grayscale(1); opacity: 0.6; }
+.set-card:not(.owned):hover { opacity: 0.85; }
+.set-stats { list-style: none; margin: 2px 0; padding: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; font-size: 12px; color: #aeb5bb; }
+.set-stats li { display: flex; align-items: center; gap: 6px; }
+.set-stats li svg { flex: none; }
 .set-own { font-style: normal; font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--dim); }
 .set-card.owned .set-own { color: #5ee08a; }
 
@@ -883,7 +858,8 @@ h2.won { color: var(--gold); text-shadow: 0 0 18px rgba(255, 207, 90, 0.5); }
 .set-bonuses li.res { color: #8fd8e6; font-style: italic; }
 .set-bonuses li.res b { min-width: 16px; }
 .set-bonuses li.on b { color: #5ee08a; }
-.lvl-foes { margin: 0 0 -8px; font-size: 13px; color: var(--dim); }
+.lvl-foes { display: flex; flex-direction: column; gap: 10px; font-size: 13px; color: var(--dim); }
+.lvl-foes p { margin: 0; }
 .lvl-foes b { color: var(--ink); font-weight: 600; }
 
 /* Biome badge: one pixel icon, or two overlapped for a mix. */
@@ -1025,15 +1001,14 @@ body.etp { overflow: hidden; }
 /* ── Anime glint on buttons and HUD text (same two-bar light as the end titles) ──
    Buttons: a skewed double band slides across every few seconds and on hover.
    Text: the glint is a second background layer clipped to the glyphs; --tc is the text colour. */
-.descend, .diff-btn { position: relative; overflow: hidden; isolation: isolate; }
-.descend::after, .diff-btn::after {
+.descend { position: relative; overflow: hidden; isolation: isolate; }
+.descend::after {
   content: ''; position: absolute; top: -30%; bottom: -30%; left: 0; width: 55%; pointer-events: none; z-index: 1;
   background: linear-gradient(105deg, transparent 24%, rgba(255, 255, 255, 0.9) 33%, rgba(255, 255, 255, 0.9) 37%, transparent 44%, transparent 54%, rgba(255, 255, 255, 0.65) 58%, transparent 63%);
   transform: translateX(-130%);
   animation: ui-glint 4.8s 1.4s cubic-bezier(0.45, 0, 0.3, 1) infinite;
 }
-.diff-btn::after { opacity: 0.22; }
-.descend:hover::after, .diff-btn:hover::after { animation: ui-glint-once 0.6s cubic-bezier(0.45, 0, 0.3, 1); }
+.descend:hover::after { animation: ui-glint-once 0.6s cubic-bezier(0.45, 0, 0.3, 1); }
 @keyframes ui-glint { 0% { transform: translateX(-130%); } 16%, 100% { transform: translateX(240%); } }
 @keyframes ui-glint-once { from { transform: translateX(-130%); } to { transform: translateX(240%); } }
 
@@ -1072,19 +1047,17 @@ h1 { --tc-hi: #fff; --tc: #ffcf5a; filter: drop-shadow(0 0 14px rgba(255, 207, 9
 #chest-price, #diamonds, #metal { font-size: 23px; }
 
 @media (prefers-reduced-motion: reduce) {
-  .descend::after, .diff-btn::after, h1, #banner-title, #boss-name, #map-text { animation: none; }
+  .descend::after, h1, #banner-title, #boss-name, #map-text { animation: none; }
 }
 
 /* ── Menu titles and buttons share one wide face (Unbounded); the HUD keeps Bartle. ── */
-h2, .pick-title, .lvl-name, .descend, .diff-btn b, .tier b { font-family: var(--title); font-weight: 700; font-synthesis: none; }
+h2, .pick-title, .lvl-name, .descend, .ds-stop b { font-family: var(--title); font-weight: 700; font-synthesis: none; }
 .center-stack h2 { font-size: 40px; letter-spacing: -0.01em; }
 h2.section { font-size: 12px; letter-spacing: 0.03em; }
 .pick-title { font-size: 34px; letter-spacing: -0.01em; }
 .lvl-name { font-size: 24px; letter-spacing: -0.01em; }
 .lvl-name small { font-family: var(--display); font-weight: 600; }
 .descend { font-size: 17px; font-weight: 800; letter-spacing: 0.01em; text-transform: uppercase; }
-.diff-btn b { font-size: 16px; }
-.tier b { font-size: 15px; }
 
 /* ── The Play (Descend) button: a wider, more aggressive slab with a quicker glint. ── */
 #start { --cut: 16px; padding: 12px 60px calc(12px + var(--depth)); letter-spacing: 0.04em; }
@@ -1169,9 +1142,6 @@ h1.logo::after {
 /* Play */
 #menu .lvl-name { font-size: clamp(26px, 2.4vw, 34px); }
 #menu .lvl-name small { font-size: 13px; }
-#menu .diff-btn small { font-size: 12px; }
-#menu .diff-btn b { font-size: 22px; }
-#menu .diff-btn span { font-size: 14px; }
 #menu .set-line h4 { font-size: 14px; }
 #menu .set-card b { font-size: 20px; }
 #menu .set-card small { font-size: 13px; }
@@ -1251,3 +1221,74 @@ h1.logo::after {
   .play-hero-txt { align-items: flex-start; text-align: left; flex: 1; }
   .play-hero-gear { display: none; }
 }
+
+/* Play: active talent preset under the hero. Whole card opens the Talents tab. */
+.build-sum { display: flex; flex-direction: column; gap: 6px; width: 100%; padding: 10px 12px; text-align: left; color: var(--ink); border-radius: 4px;
+  background: rgba(0, 0, 0, 0.3); border: 1px solid color-mix(in srgb, var(--c) 35%, transparent); box-shadow: inset 3px 0 0 var(--c); cursor: pointer; }
+.build-sum:hover { background: rgba(255, 255, 255, 0.05); }
+.bs-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.bs-head small { font-size: 12px; letter-spacing: 0.07em; text-transform: uppercase; color: var(--dim); }
+.bs-split { display: flex; gap: 8px; }
+.bs-tree { display: inline-flex; align-items: center; gap: 3px; font: 700 14px var(--display); color: var(--c); }
+.bs-tree.none { opacity: 0.35; }
+.bs-tree.on b { text-shadow: 0 0 8px var(--c); }
+.bs-name { font: 700 20px/1.1 var(--display); color: var(--c); }
+.bs-focus { font-size: 14px; line-height: 1.35; color: #aeb5bb; }
+.bs-nodes { list-style: none; margin: 2px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px; max-height: 92px; overflow: hidden; }
+.bs-nodes li { display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 999px; font-size: 13px; color: var(--ink);
+  background: color-mix(in srgb, var(--c) 10%, transparent); border: 1px solid color-mix(in srgb, var(--c) 30%, transparent); }
+.bs-nodes em { font-style: normal; font-size: 11px; color: var(--dim); }
+@media (max-width: 1250px) {
+  .play-hero { flex-wrap: wrap; }
+  .build-sum { flex: 1 0 100%; padding: 8px 10px; }
+  .bs-nodes { display: none; }
+}
+
+/* Play: difficulty as a stepped slider. One grid column per stop; the track runs between the
+   first and last dot centres and fills up to the picked one (--sel of --n). */
+.diff-slider { position: relative; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); padding: 2px 0 4px; }
+.ds-track { position: absolute; top: 13px; left: calc(50% / var(--n)); right: calc(50% / var(--n)); height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.1); pointer-events: none; }
+.ds-fill { display: block; height: 100%; width: calc(var(--sel) / (var(--n) - 1) * 100%); border-radius: inherit; background: linear-gradient(90deg, #8a6a1e, var(--seam)); box-shadow: 0 0 8px rgba(255, 207, 90, 0.45); transition: width 0.2s ease-out; }
+.ds-stop { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 0 4px 4px; text-align: center; color: var(--dim); border-radius: 4px; }
+.ds-dot { display: grid; place-items: center; width: 16px; height: 16px; margin: 7px 0 8px; border-radius: 50%; font-size: 9px; font-style: normal;
+  background: #1a1d23; border: 2px solid rgba(255, 255, 255, 0.25); transition: transform 0.12s, background 0.12s, border-color 0.12s; }
+.ds-stop.past .ds-dot, .ds-stop.cleared .ds-dot { background: #8a6a1e; border-color: var(--seam); }
+.ds-stop.sel .ds-dot { width: 26px; height: 26px; margin: 2px 0 3px; background: var(--seam); border: 3px solid #fff6d0; box-shadow: 0 0 14px rgba(255, 207, 90, 0.7); }
+.ds-stop:hover:not([aria-disabled="true"]):not(.sel) .ds-dot { transform: scale(1.25); border-color: var(--seam); }
+.ds-stop b { font-size: 17px; color: var(--ink); letter-spacing: 0.02em; }
+.ds-stop.sel b { color: var(--seam); text-shadow: 0 0 8px rgba(255, 207, 90, 0.5); }
+.ds-stop small { font-size: 13px; }
+.ds-note { font-size: 12px; color: var(--dim); }
+.ds-stop.cleared .ds-note { color: #5ee08a; }
+.ds-stop.hard .ds-note, .ds-stop.hard small { color: var(--ember); }
+.ds-stop[aria-disabled="true"] { opacity: 0.45; cursor: not-allowed; }
+.ds-stop:focus-visible { outline: 2px solid var(--seam); outline-offset: 2px; }
+
+/* Play: the hero's weapon as a picture under the model (name in the tooltip). Opens the Hero tab. */
+.play-weapon { align-self: center; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 18px 6px; border-radius: 6px;
+  background: radial-gradient(ellipse 70% 60% at 50% 45%, color-mix(in srgb, var(--r) 22%, transparent), transparent 75%), rgba(0, 0, 0, 0.3);
+  border: 1px solid color-mix(in srgb, var(--r) 45%, transparent); box-shadow: 0 4px 18px -8px var(--r); }
+.play-weapon:hover { border-color: var(--r); }
+.pw-art { display: grid; place-items: center; width: 64px; height: 64px; filter: drop-shadow(0 0 6px var(--r)); }
+.pw-tag { font: 700 12px var(--display); letter-spacing: 0.06em; text-transform: uppercase; color: var(--r); }
+@media (max-width: 1250px) { .play-weapon { padding: 4px 8px; } .pw-art { width: 44px; height: 44px; } .pw-art svg { width: 44px; height: 44px; } }
+
+/* Talents card: the focus tree's weapon as a big icon beside its name and focus line. */
+.bs-main { display: flex; align-items: center; gap: 12px; }
+.bs-art { flex: none; display: grid; place-items: center; width: 64px; height: 64px; border-radius: 6px;
+  background: radial-gradient(circle, color-mix(in srgb, var(--c) 22%, transparent), transparent 70%), rgba(0, 0, 0, 0.3);
+  border: 1px solid color-mix(in srgb, var(--c) 40%, transparent); filter: drop-shadow(0 0 6px color-mix(in srgb, var(--c) 50%, transparent)); }
+.bs-txt { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+@media (max-width: 1250px) { .bs-art { width: 48px; height: 48px; } .bs-art svg { width: 36px; height: 36px; } }
+
+/* Play: the level's foes as small outlined model portraits (foePortraits.ts), bosses tinted red. Drops sit last. */
+.lvl-detail .set-line { margin-top: auto; }
+.foe-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: 8px; }
+.foe { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; padding: 6px 6px 8px; border-radius: 6px; text-align: center;
+  background: radial-gradient(ellipse 60% 55% at 50% 45%, rgba(255, 255, 255, 0.07), transparent 75%), rgba(0, 0, 0, 0.25); border: 1px solid rgba(255, 255, 255, 0.07); }
+.foe img { width: 100%; max-width: 96px; height: auto; aspect-ratio: 1; }
+.foe figcaption { display: flex; flex-direction: column; gap: 1px; }
+.foe b { font: 700 15px/1.1 var(--display); color: var(--ink); }
+.foe small { font-size: 12px; color: var(--dim); }
+.foe.boss { border-color: rgba(255, 90, 74, 0.35); background: radial-gradient(ellipse 60% 55% at 50% 45%, rgba(255, 90, 74, 0.14), transparent 75%), rgba(0, 0, 0, 0.25); }
+.foe.boss small { color: #ff8a7a; }

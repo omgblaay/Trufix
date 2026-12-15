@@ -1126,7 +1126,7 @@ export class Game implements GmHost {
     this.state = 'dead';
     this.deadT = 0;
     const p = this.player;
-    if (!won) this.fx.burst(v1.set(p.pos.x, p.y + 0.6, p.pos.z), 0xffd21a, 30, 5, 0.9);
+    if (!won) this.fx.burst(v1.set(p.pos.x, p.y + 0.6, p.pos.z), 0xeed58c, 30, 5, 0.9);
     // The winner stays standing in the frozen scene; a death leaves only the burst.
     p.mesh.visible = won;
     p.silhouette.visible = false;

@@ -434,7 +434,7 @@ export class Player {
   bulwarkCd = 0;
   rerolls: number;
 
-  private readonly bodyMat = new THREE.MeshLambertMaterial({ color: 0xffd21a });
+  private readonly bodyMat = new THREE.MeshLambertMaterial({ color: 0xeed58c });
   private readonly weaponPivot = new THREE.Group();
   private rig!: HeroRig;
   private silRig!: HeroRig;

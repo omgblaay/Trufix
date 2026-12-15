@@ -1,4 +1,4 @@
-import { armorTaken, ENEMIES, STAGES_PER_LEVEL, type EnemyKind } from './config';
+import { armorTaken, ENEMIES, type EnemyKind } from './config';
 import { LEVELS, DIFFICULTIES, levelOpen, difficultyOpen, levelPower, crowdCap, type LevelClears } from './levels';
 import { BIOMES, mixName, type BiomeMix } from './biomes';
 
@@ -17,8 +17,8 @@ import { SPELL_BY_ID } from './spells';
 import { icon, type IconName } from './icons';
 import { foePortrait } from './foePortraits';
 import { BAG_SIZE, baseStats, type Player, type Stats } from './player';
-import { SLOTS, SLOT_NAME, AFFIXES, type StatKey, RARITY_COLOR as LOOT_COLOR, POWERS, disenchantYield, upgradeCost, enchantCost, temperCost, setStatus, itemLines, WEAPON_MAX_TIER, type Cost, compareItems, type Item, type Slot } from './loot';
-import { SETS, RESONANCE_DAMAGE, pieceStats, type SetSlot } from './sets';
+import { SLOTS, SLOT_NAME, AFFIXES, type StatKey, RARITY_COLOR as LOOT_COLOR, POWERS, disenchantYield, upgradeCost, enchantCost, temperCost, setStatus, itemLines, formatStat, tierMult, WEAPON_MAX_TIER, type Cost, compareItems, type Item, type Slot } from './loot';
+import { SETS, RESONANCE_DAMAGE, pieceStats, type SetSlot, type Affinity } from './sets';
 import { AURA_INFO, AURA_FOR_CARD, AURA_COLOR, type AuraId } from './auras';
 import { HeroPreview } from './heroPreview';
 import { hpTickScale, applyHpTicks } from './hpTicks';
@@ -190,6 +190,64 @@ const AFFIX_ICON: Record<StatKey, [IconName, string]> = {
   lifesteal: ['drop', '#ff3d5a'], moveSpeed: ['boot', '#4cd17a'], dashCd: ['boot', '#8fb4ff'], pickup: ['magnet', '#a8ecff'],
   xp: ['star', '#ffcf5a'], meleeDamage: ['sword', '#dfe7ff'], projDamage: ['bow', '#9be564'], novaDamage: ['bolt', '#7fe9ff'],
 };
+/** Which fighting style an item leans toward. */
+function itemAffinity(it: Item): Affinity {
+  if (it.setId !== undefined) return SETS[it.setId].affinity;
+  if (it.weapon) return weaponAffinity(it.weapon);
+  // Other gear: the style damage stat with the biggest roll; none of them means it suits any style.
+  let best: Affinity = 'any', top = 0;
+  for (const a of it.affixes) {
+    const st = STYLE_STAT[a.stat];
+    if (st && a.value > top) { best = st; top = a.value; }
+  }
+  return best;
+}
+const STYLE_STAT: Partial<Record<StatKey, Affinity>> = { meleeDamage: 'melee', projDamage: 'ranged', novaDamage: 'nova' };
+function weaponAffinity(w: WeaponId): Affinity {
+  const k = WEAPONS[w].kind;
+  return k === 'projectile' ? 'ranged' : k;
+}
+/**
+ * The style worn gear (weapon excluded) leans toward, by piece count, and whether the weapon in
+ * hand fights it. Only a clear lead counts: 2+ pieces and more than any other style.
+ */
+function buildMismatch(gear: Record<Slot, Item | null>, weapon: WeaponId): { build: Affinity; count: number } | null {
+  const n: Record<Affinity, number> = { melee: 0, ranged: 0, nova: 0, any: 0 };
+  for (const s of SLOTS) { const it = gear[s]; if (s !== 'weapon' && it) n[itemAffinity(it)]++; }
+  const [build, count] = (['melee', 'ranged', 'nova'] as const).map((a) => [a, n[a]] as const).sort((x, y) => y[1] - x[1])[0];
+  const runnerUp = (['melee', 'ranged', 'nova'] as const).filter((a) => a !== build).reduce((m, a) => Math.max(m, n[a]), 0);
+  if (count < 2 || count === runnerUp || build === weaponAffinity(weapon)) return null;
+  return { build, count };
+}
+/** Warning line when the gear and the weapon pull in different directions. */
+function mismatchHtml(gear: Record<Slot, Item | null>, weapon: WeaponId): string {
+  const m = buildMismatch(gear, weapon);
+  if (!m) return '';
+  const want = AFFINITY_BADGE[m.build], have = AFFINITY_BADGE[weaponAffinity(weapon)];
+  return `<p class="build-warn" role="note">${icon('skull', '#ffb347', 14)}<span><b>${m.count} ${want.label.toLowerCase()} pieces</b>, but a ${have.label.toLowerCase()} weapon: their style damage is wasted. Pick a ${want.label.toLowerCase()} weapon or swap gear.</span></p>`;
+}
+const AFFINITY_BADGE: Record<Affinity, { glyph: IconName; tint: string; label: string }> = {
+  melee: { glyph: 'sword', tint: '#ff9f43', label: 'Melee' },
+  ranged: { glyph: 'bow', tint: '#9be564', label: 'Ranged' },
+  nova: { glyph: 'bolt', tint: '#7fe9ff', label: 'Nova' },
+  any: { glyph: 'star', tint: '#aab4c8', label: 'Any style' },
+};
+/** Small corner badge naming the style an item suits. */
+function affinityBadge(it: Item): string {
+  const b = AFFINITY_BADGE[itemAffinity(it)];
+  return `<span class="aff-badge aff-${itemAffinity(it)}" style="--a:${b.tint}" title="Best for: ${b.label}">${icon(b.glyph, b.tint, 13)}</span>`;
+}
+/** An item's real stats as icon + value chips: implicit first (weapon power / armor), then affixes. */
+function itemStatList(it: Item, ic = 14, compact = false): string {
+  // Compact (narrow doll slots): value only, "+3%"; the hover tooltip still names every stat.
+  const li = ([g, c]: [IconName, string], t: string) =>
+    `<li title="${t}">${icon(g, c, ic)}<span>${compact ? t.split(' ')[0] : t}</span></li>`;
+  const out: string[] = [];
+  if (it.slot === 'weapon') out.push(li(['fist', '#ff9f43'], `${Math.round(it.implicit * tierMult(it.tier) * 100)}% power`));
+  else if (it.implicit) out.push(li(AFFIX_ICON.armor, `${Math.round(it.implicit)} armor`));
+  for (const a of it.affixes) out.push(li(AFFIX_ICON[a.stat], formatStat(a.stat, a.value)));
+  return `<ul class="item-stats">${out.join('')}</ul>`;
+}
 /** Icon per talent node. */
 const NODE_ICON: Record<string, IconName> = {
   b_edge: 'sword', b_vital: 'heart', b_arc: 'arc', b_skin: 'shield', b_heavy: 'fist', b_reach: 'reach', b_blood: 'drop', b_cap: 'skull',
@@ -742,7 +800,7 @@ export class UI {
       return `<button class="ds-stop ${sel ? 'sel' : ''} ${hard ? 'hard' : ''} ${cleared ? 'cleared' : ''} ${dd < d ? 'past' : ''}" data-diff="${dd}" role="radio" aria-checked="${sel}"
           tabindex="${sel ? 0 : -1}" ${open ? '' : 'aria-disabled="true"'} title="${name}: power ${pw}. ${note}">
           <i class="ds-dot">${open ? '' : '🔒'}</i>
-          <b>${name}</b><small>Power ${pw}</small><span class="ds-note">${note}</span>
+          <b>${name}</b><small>Power ${pw}${cleared ? ' ✓' : ''}</small>
         </button>`;
     }).join('');
     const slider = `
@@ -751,10 +809,6 @@ export class UI {
         ${stops}
       </div>`;
 
-    const stageRow = l.stages.map((st, i) => {
-      const bosses = st.bosses.length ? st.bosses.map((k) => ENEMIES[k].name.replace(/^The /, '')).join(' + ') : 'No boss';
-      return `<li class="${i === STAGES_PER_LEVEL - 1 ? 'final' : ''}"><b>Stage ${i + 1}</b><span>${st.elites} elites</span><span class="${st.bosses.length ? 'boss' : ''}">${bosses}</span></li>`;
-    }).join('');
     const owned = ownedPieces(loadout.gear, loadout.bag);
     const cards = l.setSlots.map((s) => {
       const o = owned.get(`${l.set.id}:${s}`);
@@ -776,15 +830,26 @@ export class UI {
     const wSum = w.reduce((a, [, x]) => a + x, 0);
     const bossStages = new Map<EnemyKind, number[]>();
     l.stages.forEach((st, i) => st.bosses.forEach((k) => bossStages.set(k, [...(bossStages.get(k) ?? []), i + 1])));
-    const foeCard = (k: EnemyKind, note: string, boss: boolean) => `
-      <figure class="foe ${boss ? 'boss' : ''}" title="${ENEMIES[k].name}: ${note}">
+    // `pct` (crowd kinds only) sets the card's flex-grow, so each crowd card's width is its share of the crowd.
+    const foeCard = (k: EnemyKind, note: string, boss: boolean, pct?: number, main = false) => `
+      <figure class="foe ${boss ? 'boss' : ''} ${main ? 'main' : ''}"${pct === undefined ? '' : ` style="flex-grow:${pct}"`} title="${ENEMIES[k].name}: ${boss ? `boss in ${note.toLowerCase()}` : `${note} of the crowd`}">
         <img src="${foePortrait(k, l.biome.a)}" alt="" width="96" height="96">
-        <figcaption><b>${ENEMIES[k].name.replace(/^The /, '')}</b><small>${note}</small></figcaption>
+        ${pct === undefined ? '' : `<span class="foe-pct" aria-hidden="true">${pct}<small>%</small></span>`}
+        <figcaption><b>${ENEMIES[k].name.replace(/^The /, '')}</b>${pct === undefined && !boss ? `<small>${note}</small>` : ''}</figcaption>
       </figure>`;
-    const foes = [
-      ...w.map(([k, x]) => foeCard(k, `~${Math.round((x / wSum) * 100)}% of the crowd`, false)),
-      ...[...bossStages].map(([k, st]) => foeCard(k, `Boss · stage ${st.join(', ')}`, true)),
-    ].join('');
+    const crowd = w.map(([k, x]) => { const pct = Math.round((x / wSum) * 100); return foeCard(k, `~${pct}%`, false, pct); }).join('');
+    // The stage track shows when each boss comes, so the boss cards no longer repeat it.
+    // The last stage's boss is the main boss (its death wins the level, game.ts); earlier ones are minibosses.
+    const last = l.stages.length;
+    const bosses = [...bossStages].map(([k, st]) => foeCard(k, `${st.length > 1 ? 'Stages' : 'Stage'} ${st.join(', ')}`, true, undefined, st.includes(last))).join('');
+    // Stage track: a dot per plain stage, a pill naming the boss(es) where one spawns, joined by a line.
+    const bossName = (k: EnemyKind) => ENEMIES[k].name.replace(/^The /, '');
+    const track = l.stages.map((st, i) => {
+      const tip = `Stage ${i + 1}: ${st.elites} elite${st.elites === 1 ? '' : 's'}${st.bosses.length ? `, boss ${st.bosses.map(bossName).join(' + ')}` : ''}`;
+      return st.bosses.length
+        ? `<li class="st-pill ${i === last - 1 ? 'main' : ''}" title="${tip}"><span><i class="st-n">${i + 1}</i>${st.bosses.map(bossName).join(' + ')}</span></li>`
+        : `<li class="st-dot" title="${tip}"><i class="st-n" aria-hidden="true">${i + 1}</i><span class="sr-only">${tip}</span></li>`;
+    }).join('');
 
     return `
       <div class="play-tab">
@@ -797,10 +862,11 @@ export class UI {
           </header>
           ${slider}
           <div class="lvl-foes">
-            <p><b>${l.mix.label}</b> · ${crowdCap(l, 0, 0)}–${crowdCap(l, l.stages.length - 1, 1)} foes at once, in packs of ${l.crowd.pack[0]}–${l.crowd.pack[1]} · ${Math.round(l.stages[0].waveTime / 60 * 10) / 10} min of waves per stage</p>
-            <div class="foe-row">${foes}</div>
+            <p><b>${l.mix.label}</b> · ${crowdCap(l, 0, 0)}–${crowdCap(l, l.stages.length - 1, 1)} at once · packs of ${l.crowd.pack[0]}–${l.crowd.pack[1]} · ${Math.round(l.stages[0].waveTime / 60 * 10) / 10} min of waves per stage</p>
+            <p class="lvl-elites">${l.stages.length} stages · elites per stage <b>${l.stages.map((st) => st.elites).join(' · ')}</b></p>
+            <div class="foe-row crowd">${crowd}</div>
+            ${bosses ? `<h4 class="foe-sub boss">Bosses</h4><ol class="stage-track" aria-label="Stages">${track}</ol><div class="foe-row bosses">${bosses}</div>` : ''}
           </div>
-          <ol class="stage-list">${stageRow}</ol>
           <div class="set-line"><h4>${biomeBadge(l.set.biome, 16)} Drops from the ${l.set.name} set <em>${l.set.affinity}</em></h4><div class="set-cards">${cards}</div></div>
         </section>
         <aside class="play-hero" style="--c:${hex(wpn.color)}">
@@ -813,6 +879,7 @@ export class UI {
             <small>Your hero</small>
             <span>Gear power <em class="${loadout.gearPower + 2 < need ? 'low' : ''}">${loadout.gearPower}</em></span>
           </div>
+          ${mismatchHtml(loadout.gear, loadout.weapon)}
           ${this.buildSummary(meta.specs[meta.activeSpec])}
           <button class="ghost play-hero-gear" data-tab="hero">${icon('helm', '#aeb5c2', 16)} Change gear</button>
         </aside>
@@ -901,8 +968,8 @@ export class UI {
       const it = loadout.gear[sl];
       const tint = it ? LOOT_COLOR[it.rarity] : 'var(--dim)';
       return `<button class="doll-slot ${it ? it.rarity : 'none'}" data-slot="${sl}" style="--r:${tint}" aria-label="${SLOT_NAME[sl]}: ${it ? `${it.name}. Click to take off` : 'empty'}">
-          <span class="doll-ic">${it ? itemIcon(it, 22) : icon(SLOT_GLYPH[sl], '#6f7680', 22)}</span>
-          <span class="doll-txt"><small>${it ? RARITY_NAME[it.rarity] : SLOT_NAME[sl]}</small><b>${it ? it.name : 'Empty'}</b></span>
+          <span class="doll-ic">${it ? itemIcon(it, 22) + affinityBadge(it) : icon(SLOT_GLYPH[sl], '#6f7680', 22)}</span>
+          <span class="doll-txt"><small>${it ? `${RARITY_NAME[it.rarity]} · ilvl ${it.ilvl}` : SLOT_NAME[sl]}</small><b>${it ? it.name : 'Empty'}</b>${it ? itemStatList(it, 12, true) : ''}</span>
         </button>`;
     };
 
@@ -938,11 +1005,12 @@ export class UI {
             <div class="hero-view" id="hero-view" title="Drag to turn"></div>
             <div class="doll-col right">${dollSlot('amulet')}${dollSlot('ring')}${dollSlot('boots')}</div>
             <button class="weapon-slot ${worn ? worn.rarity : ''}" id="open-weapons" data-open-modal="weapon-modal" style="--r:${worn ? LOOT_COLOR[worn.rarity] : hex(sel.color)}" aria-haspopup="dialog" aria-label="Weapon: ${worn ? worn.name : `Basic ${sel.name}`}. Change weapon">
-              <span class="t-art">${icon(sel.id, undefined, 40)}</span>
-              <span class="doll-txt"><small>Weapon</small><b>${worn ? worn.name : `Basic ${sel.name}`}</b></span>
+              <span class="t-art">${icon(sel.id, undefined, 40)}</span>${worn && !worn.basic ? affinityBadge(worn) : ''}
+              <span class="doll-txt"><small>Weapon${worn ? ` · ${RARITY_NAME[worn.rarity]} · ilvl ${worn.ilvl}` : ''}</small><b>${worn ? worn.name : `Basic ${sel.name}`}</b>${worn && !worn.basic ? itemStatList(worn, 12) : ''}</span>
               <span class="t-learn">Change</span>
             </button>
           </div>
+          ${mismatchHtml(loadout.gear, loadout.weapon)}
           <p class="blurb" style="--c:${hex(sel.color)}">${sel.blurb}</p>
           <div class="stats-panel" style="--c:${hex(sel.color)}">${statPanel}</div>
           ${powers.length ? `<div class="hero-powers">${powers.map((w) => `<p class="inv-power"><b>${POWERS[w].name}</b> ${POWERS[w].desc}</p>`).join('')}</div>` : ''}
@@ -1667,8 +1735,8 @@ export class UI {
   private invCell(it: Item | null, attrs: string, empty: string, locked: (it: Item) => string | null, ic = 30): string {
     return it
       ? `<button class="inv-cell ${it.rarity} ${attrs.startsWith('data-bag') && locked(it) ? 'locked' : ''}" ${attrs} style="--r:${LOOT_COLOR[it.rarity]}">
-          <span class="inv-ic">${itemIcon(it, ic)}</span>
-          <span class="inv-txt"><b>${it.name}</b><small><em>${RARITY_NAME[it.rarity]}</em> ${it.slot === 'weapon' && it.weapon ? WEAPONS[it.weapon].name : SLOT_NAME[it.slot]} · ilvl ${it.ilvl}</small></span>
+          <span class="inv-ic">${itemIcon(it, ic)}</span>${affinityBadge(it)}
+          <span class="inv-txt"><b>${it.name}</b><small><em>${RARITY_NAME[it.rarity]}</em> ${it.slot === 'weapon' && it.weapon ? WEAPONS[it.weapon].name : SLOT_NAME[it.slot]} · ilvl ${it.ilvl}</small>${itemStatList(it)}</span>
         </button>`
       : `<div class="inv-cell empty" ${attrs}><small>${empty}</small></div>`;
   }

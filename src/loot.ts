@@ -93,6 +93,24 @@ const SLOT_AFFIXES: Record<Slot, StatKey[]> = {
   ring: Object.keys(AFFIXES) as StatKey[],
 };
 
+/** The three style damage stats. Gear rolls at most one, so an item never pulls two ways. */
+const STYLE_KEYS: readonly StatKey[] = ['meleeDamage', 'projDamage', 'novaDamage'];
+/** 'style' stands for one style stat, resolved when drawn, so three style keys take one pool place, not three. */
+type PoolEntry = StatKey | 'style';
+
+/** Stats an item of `slot` can still gain, given the ones it has. Weapons never roll style (their kind is the style). */
+function affixPool(slot: Slot, have: readonly StatKey[]): PoolEntry[] {
+  const free = SLOT_AFFIXES[slot].filter((s) => !have.includes(s) && !STYLE_KEYS.includes(s));
+  return slot === 'weapon' || have.some((s) => STYLE_KEYS.includes(s)) ? free : [...free, 'style'];
+}
+
+/** Draws one stat from the pool. A style draw leans half the time toward the aimed weapon, like weapon drops do. */
+function drawAffix(pool: PoolEntry[], rand: Rand, aimed?: WeaponId): StatKey {
+  const e = pool.splice(Math.floor(rand() * pool.length), 1)[0];
+  if (e !== 'style') return e;
+  return aimed && rand() < 0.5 ? STYLE_STAT[WEAPONS[aimed].kind] : STYLE_KEYS[Math.floor(rand() * STYLE_KEYS.length)];
+}
+
 // ─── Legendary powers ────────────────────────────────────────
 export type PowerId = 'ember' | 'storm' | 'thorns' | 'bloodthirst' | 'phoenix' | 'volatile'
   | 'frostbite' | 'bulwark' | 'executioner' | 'deadeye';
@@ -206,10 +224,10 @@ export function rollItem(source: LootSource, ilvl: number, weapon: WeaponId, ran
   const [lo, hi] = AFFIX_COUNT[rarity];
   let count = lo + Math.floor(rand() * (hi - lo + 1));
   if (count > 0 && (slot === 'amulet' || slot === 'ring')) count++;
-  const pool = [...SLOT_AFFIXES[slot]];
+  const pool = affixPool(slot, []);
   const affixes: Affix[] = [];
   while (affixes.length < count && pool.length) {
-    const stat = pool.splice(Math.floor(rand() * pool.length), 1)[0];
+    const stat = drawAffix(pool, rand, weapon);
     affixes.push({ stat, value: rollAffixValue(stat, ilvl, rand) });
   }
   const power = rarity === 'legendary' ? pick(rand, POWER_IDS) : undefined;
@@ -392,9 +410,9 @@ export function enchantItem(it: Item, rand: Rand): void {
   it.rarity = next;
   let want = AFFIX_COUNT[next][0] + (it.slot === 'amulet' || it.slot === 'ring' ? 1 : 0);
   if (next === 'magic') want = Math.max(want, 1);
-  const pool = SLOT_AFFIXES[it.slot].filter((s) => !it.affixes.some((a) => a.stat === s));
+  const pool = affixPool(it.slot, it.affixes.map((a) => a.stat));
   while (it.affixes.length < want && pool.length) {
-    const stat = pool.splice(Math.floor(rand() * pool.length), 1)[0];
+    const stat = drawAffix(pool, rand);
     it.affixes.push({ stat, value: rollAffixValue(stat, it.ilvl, rand) });
   }
   const base = it.slot === 'weapon' ? WEAPONS[it.weapon!].name : BASES[it.slot as Exclude<Slot, 'weapon'>][tier(it.ilvl)];

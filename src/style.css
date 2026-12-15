@@ -802,11 +802,6 @@ h2.dead { color: #ffb3aa; text-shadow: 0 0 22px rgba(255, 90, 74, 0.8); }
 .set-card b { font: 700 18px/1.15 var(--display); color: #cfeecb; }
 .set-card small { font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--dim); }
 
-.stage-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
-.stage-list li { display: flex; flex-direction: column; gap: 1px; padding: 6px 8px; border-radius: 3px; background: rgba(255, 255, 255, 0.03); font-size: 12px; color: var(--dim); }
-.stage-list li b { font: 700 12px var(--display); color: var(--ink); }
-.stage-list li .boss { color: #ff8a7a; }
-.stage-list li.final { border: 1px solid rgba(255, 90, 74, 0.35); }
 
 /* Difficulty picker */
 h2.won { color: var(--gold); text-shadow: 0 0 18px rgba(255, 207, 90, 0.5); }
@@ -1148,8 +1143,6 @@ h1.logo::after {
 #menu .set-stats { font-size: 14px; }
 #menu .set-own { font-size: 13px; }
 #menu .lvl-foes { font-size: 15px; }
-#menu .stage-list li { font-size: 14px; padding: 8px 10px; }
-#menu .stage-list li b { font-size: 15px; }
 #menu .foot-sum b { font-size: 20px; }
 #menu .foot-sum small { font-size: 14px; }
 
@@ -1258,9 +1251,6 @@ h1.logo::after {
 .ds-stop b { font-size: 17px; color: var(--ink); letter-spacing: 0.02em; }
 .ds-stop.sel b { color: var(--seam); text-shadow: 0 0 8px rgba(255, 207, 90, 0.5); }
 .ds-stop small { font-size: 13px; }
-.ds-note { font-size: 12px; color: var(--dim); }
-.ds-stop.cleared .ds-note { color: #5ee08a; }
-.ds-stop.hard .ds-note, .ds-stop.hard small { color: var(--ember); }
 .ds-stop[aria-disabled="true"] { opacity: 0.45; cursor: not-allowed; }
 .ds-stop:focus-visible { outline: 2px solid var(--seam); outline-offset: 2px; }
 
@@ -1287,8 +1277,117 @@ h1.logo::after {
 .foe { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; padding: 6px 6px 8px; border-radius: 6px; text-align: center;
   background: radial-gradient(ellipse 60% 55% at 50% 45%, rgba(255, 255, 255, 0.07), transparent 75%), rgba(0, 0, 0, 0.25); border: 1px solid rgba(255, 255, 255, 0.07); }
 .foe img { width: 100%; max-width: 96px; height: auto; aspect-ratio: 1; }
-.foe figcaption { display: flex; flex-direction: column; gap: 1px; }
+.foe figcaption { display: flex; flex-direction: column; align-items: center; gap: 1px; width: 100%; }
 .foe b { font: 700 15px/1.1 var(--display); color: var(--ink); }
 .foe small { font-size: 12px; color: var(--dim); }
 .foe.boss { border-color: rgba(255, 90, 74, 0.35); background: radial-gradient(ellipse 60% 55% at 50% 45%, rgba(255, 90, 74, 0.14), transparent 75%), rgba(0, 0, 0, 0.25); }
 .foe.boss small { color: #ff8a7a; }
+
+/* Play detail, compact: drop cards lie flat (icon left, name / slot / stats right) and foe cards
+   shrink, so name, slider, foes, stages and drops fit one laptop screen without scrolling. */
+.foe { padding: 16px 14px 14px; gap: 8px; }
+#menu .foe b { font-size: 14px; }
+.lvl-detail { gap: 14px; }
+.lvl-detail .set-line h4 { margin-bottom: 6px; }
+.lvl-detail .set-card { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 10px; row-gap: 1px; align-items: center; justify-items: start; padding: 8px 10px; text-align: left; }
+.lvl-detail .set-art { grid-row: 1 / span 4; align-self: start; width: 52px; height: 52px; }
+.lvl-detail .set-art svg { width: 36px; height: 36px; }
+#menu .lvl-detail .set-card b { font-size: 16px; }
+#menu .lvl-detail .set-card small { font-size: 11px; }
+.lvl-detail .set-stats { flex-direction: row; flex-wrap: wrap; gap: 1px 8px; margin: 3px 0 1px; }
+#menu .lvl-detail .set-stats { font-size: 13px; }
+.lvl-detail .set-stats li { gap: 4px; }
+.lvl-detail .set-stats li svg { width: 14px; height: 14px; }
+#menu .lvl-detail .set-own { font-size: 11px; }
+
+.ds-stop.hard small { color: var(--ember); }
+.ds-stop.cleared small { color: #5ee08a; }
+.lvl-elites { font-size: 14px; }
+.lvl-elites b { color: var(--ink); }
+/* Drops as full-width rows: icon | name + slot + status | stats inline. */
+.lvl-detail .set-cards { grid-template-columns: 1fr; gap: 6px; }
+.lvl-detail .set-card { grid-template-columns: auto minmax(0, 0.9fr) minmax(0, 1.4fr); grid-template-rows: auto auto; column-gap: 12px; padding: 6px 10px; }
+.lvl-detail .set-art { grid-row: 1 / 3; width: 44px; height: 44px; }
+.lvl-detail .set-art svg { width: 30px; height: 30px; }
+.lvl-detail .set-card b { grid-column: 2; grid-row: 1; }
+.lvl-detail .set-card small { grid-column: 2; grid-row: 2; }
+.lvl-detail .set-stats { grid-column: 3; grid-row: 1; margin: 0; }
+.lvl-detail .set-own { grid-column: 3; grid-row: 2; }
+.foe img { max-width: 96px; }
+#menu .foe b { font-size: 13px; white-space: nowrap; }
+
+/* Item stat chips in bag cells and worn (doll) slots: same icon + text language as the Play drop cards. */
+.item-stats { list-style: none; margin: 3px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 1px 9px; font-size: 12px; line-height: 1.3; color: #c9cfd9; text-transform: none; letter-spacing: 0; }
+.item-stats li { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.item-stats svg { flex: none; }
+#menu .inv-pack .item-stats { font-size: 13px; }
+.doll-txt .item-stats { font-size: 11px; gap: 0 7px; margin-top: 2px; }
+.doll-col.right .doll-txt .item-stats { justify-content: flex-end; }
+.inv-pack .inv-cell { align-items: flex-start; }
+.inv-pack .inv-cell .inv-ic { align-self: center; }
+
+.lvl-detail { gap: 10px; }
+.lvl-foes { gap: 6px; }
+.lvl-detail .set-card { grid-template-columns: auto minmax(0, 0.75fr) minmax(0, 1.6fr); padding: 4px 10px; }
+.lvl-detail .set-art { width: 38px; height: 38px; }
+.lvl-detail .set-art svg { width: 26px; height: 26px; }
+.foe.boss b::before { content: '☠ '; color: #ff8a7a; }
+.lvl-detail { padding-top: 12px; padding-bottom: 12px; }
+.doll-txt small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.doll-txt .item-stats { gap: 0 6px; }
+
+/* Subtitle over the boss row: same look as the drops heading, boss red. */
+.foe-sub { margin: 4px 0 -2px; font: 700 12px var(--display); letter-spacing: 0.07em; text-transform: uppercase; color: #ff8a7a; }
+#menu .foe-sub { font-size: 14px; }
+/* Crowd kinds on one row, each card as wide as its share of the crowd (flex-grow = %); bosses on their own row below. */
+.foe-row.crowd { display: flex; gap: 8px; }
+.foe-row.crowd .foe { flex-shrink: 1; flex-basis: 0; min-width: 84px; }
+/* Crowd share as a big number pinned to the card's top-left corner, over the portrait. */
+/* Each card is a size container: the number scales with the card's own width (18cqi), 16px on the
+   narrowest cards so it clears the portrait, 30px cap on wide ones. */
+.foe-row.crowd .foe { position: relative; container-type: inline-size; }
+.foe-pct { position: absolute; top: 10px; left: 12px; font: 800 clamp(16px, 18cqi, 30px)/1 var(--display); color: var(--ink); text-shadow: 0 2px 6px rgba(0, 0, 0, 0.8); pointer-events: none; }
+.foe-pct small { margin-left: 1px; font-size: 0.5em; color: inherit; }
+
+/* Style badge (melee / ranged / nova / any) in the item's top-right corner. */
+.inv-cell, .doll-slot, .weapon-slot { position: relative; }
+.aff-badge { position: absolute; top: 5px; right: 5px; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: rgba(0, 0, 0, 0.55); border: 1px solid color-mix(in srgb, var(--a) 55%, transparent); box-shadow: 0 0 6px -2px var(--a); pointer-events: auto; }
+.aff-badge.aff-any { opacity: 0.55; }
+.doll-ic { position: relative; }
+.doll-ic .aff-badge { top: -6px; right: -6px; width: 16px; height: 16px; }
+.doll-ic .aff-badge svg { width: 10px; height: 10px; }
+.inv-cell .inv-txt { padding-right: 18px; }
+.weapon-slot .aff-badge { top: 4px; right: auto; left: 4px; }
+
+/* Gear style vs. weapon mismatch. */
+.build-warn { display: flex; align-items: flex-start; gap: 7px; margin: 8px 0 0; padding: 7px 10px; border-radius: 4px; font-size: 13px; line-height: 1.35; color: #ffd9a8; background: rgba(255, 140, 40, 0.1); border: 1px solid rgba(255, 160, 60, 0.35); }
+.build-warn svg { flex: none; margin-top: 2px; }
+.build-warn b { color: #ffb347; }
+.play-hero .build-warn { font-size: 12px; }
+
+/* Boss stage track: o (STONE WARDEN) o (STONE WARDEN) (COLOSSUS). Dots and pills sit on one line. */
+.stage-track { list-style: none; margin: 2px 0 4px; padding: 0; display: flex; align-items: center; gap: 0; position: relative; }
+.stage-track::before { content: ''; position: absolute; left: 6px; right: 6px; top: 50%; height: 2px; background: rgba(255, 138, 122, 0.25); }
+.stage-track li { position: relative; flex: 1 1 0; display: flex; justify-content: center; }
+.stage-track li:first-child { justify-content: flex-start; }
+.stage-track li:last-child { justify-content: flex-end; }
+.st-dot .st-n { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #16181d; border: 2px solid rgba(255, 255, 255, 0.75); font: 700 11px/1 var(--display); font-style: normal; color: #fff; }
+.st-pill span { padding: 3px 10px; border-radius: 999px; font: 700 11px/1.2 var(--display); letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap; color: #ffd0c8; background: #3a1714; border: 1px solid rgba(255, 90, 74, 0.6); box-shadow: 0 0 10px -3px rgba(255, 90, 74, 0.7); }
+#menu .st-pill span { font-size: 12px; }
+.stage-track .st-pill { flex: 0 0 auto; padding: 0 4px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+/* Even gaps between stages, whatever their width (dot or pill). */
+.stage-track { justify-content: space-between; gap: 6px; }
+.stage-track li, .stage-track .st-pill { flex: 0 0 auto; padding: 0; }
+.st-pill span { display: inline-flex; align-items: center; gap: 6px; padding-left: 3px; }
+.st-pill .st-n { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: rgba(255, 90, 74, 0.35); font: 700 11px/1 var(--display); font-style: normal; color: #fff; }
+
+/* Minibosses orange-red, the main (last-stage) boss dark red: track pills and boss cards. */
+.st-pill span { color: #ffd9c4; background: #3a1d10; border-color: rgba(255, 112, 60, 0.7); box-shadow: 0 0 10px -3px rgba(255, 112, 60, 0.7); }
+.st-pill .st-n { background: rgba(255, 112, 60, 0.4); }
+.st-pill.main span { color: #ffc9c9; background: #2e0709; border-color: rgba(190, 20, 34, 0.9); box-shadow: 0 0 12px -2px rgba(170, 10, 24, 0.9); }
+.st-pill.main .st-n { background: #a3121e; }
+.foe.boss { border-color: rgba(255, 112, 60, 0.4); background: radial-gradient(ellipse 60% 55% at 50% 45%, rgba(255, 112, 60, 0.14), transparent 75%), rgba(0, 0, 0, 0.25); }
+.foe.boss b::before, .foe.boss small { color: #ff8a5c; }
+.foe.boss.main { border-color: rgba(190, 20, 34, 0.75); background: radial-gradient(ellipse 60% 55% at 50% 45%, rgba(170, 10, 24, 0.3), transparent 75%), rgba(20, 0, 2, 0.45); }
+.foe.boss.main b::before { color: #d2232f; }

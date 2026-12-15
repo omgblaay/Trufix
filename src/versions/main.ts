@@ -360,18 +360,25 @@ function coverShot(v: VersionId): { file: string; caption: string } | null {
   return last ? { file: last.f, caption: `${ver(v).label} · ${Number(last.d)} gru ${last.t}` } : null;
 }
 
-/** TL;DR feed: newest update first, its summary, what changed, and at most one picture. */
+/**
+ * Splits a version summary into list points: one per sentence, without the closing full stop.
+ * Abbreviations that end in a dot (m.in., np., min., maks.) don't end a sentence.
+ */
+function bullets(summary: string): string[] {
+  return summary.split(/(?<=\.)(?<!\b(?:m\.in|np|min|maks|ok|tj)\.)\s+(?=\p{Lu})/u).map((p) => p.replace(/\.$/, '').trim()).filter(Boolean);
+}
+
+/** TL;DR feed: newest update first, the summary as list points, and at most one small picture. */
 function renderTldr(): void {
   document.getElementById('tldr')!.innerHTML = [...VERSIONS].reverse().map((V) => {
-    const changes = ASPECTS.flatMap((a) => a.states.filter((s) => s.since === V.id).map((s) => ({ aspect: a.name, title: s.title })));
     const shot = coverShot(V.id);
     return `
-      <article class="${shot ? '' : 'no-shot'}">
-        <header><b>${V.label}</b><h3>${V.name}</h3><em>${V.day} gru</em></header>
-        <p>${V.summary}</p>
-        ${changes.length ? `<ul>${changes.map((c) => `<li><span>${c.aspect}</span>${esc(c.title)}</li>`).join('')}</ul>` : ''}
-        <button class="more" data-v="${V.id}">Pełny opis →</button>
+      <article>
         ${shot ? `<figure data-shot="${shot.file}" data-cap="${esc(shot.caption)}"><img src="/history/shots/${shot.file}" loading="lazy" alt=""></figure>` : ''}
+        <div>
+          <header><b>${V.label}</b><h3>${V.name}</h3><em>${V.day} gru</em><button class="more" data-v="${V.id}">Pełny opis →</button></header>
+          <ul>${bullets(V.summary).map((p) => `<li>${esc(p)}</li>`).join('')}</ul>
+        </div>
       </article>`;
   }).join('');
 }

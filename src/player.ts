@@ -55,7 +55,7 @@ export function applyLevelGrowth(stats: Stats, _newLevel: number): number {
 
 export interface WeaponMods {
   damageMult: number;
-  /** Additive attack-speed bonus from cards (0.08 per Quick Hands). Cooldown = base / (1 + this). */
+  /** Additive attack-speed bonus from cards (0.04 per Quick Hands). Cooldown = base / (1 + this). */
   attackSpeed: number;
   rangeMult: number;
   extraProjectiles: number;
@@ -103,6 +103,11 @@ export function orbitSlot(i: number, n: number, t: number, out: THREE.Vector3): 
   // TODO(human)
   return out.set(0, 1.2, 0);
 }
+
+/** Length of the level-up animation on the hero, and how much of it plays before the card pick opens. */
+export const LEVEL_FX_TIME = 1.3;
+const LEVEL_CARD_DELAY = 0.6;
+const LEVEL_RINGS = 3;
 
 export function xpToLevel(level: number): number {
   // Mostly linear: early levels no longer come every few seconds, late ones don't stall.
@@ -293,6 +298,8 @@ const vHang = new THREE.Vector3();
 const vOff = new THREE.Vector3();
 /** Greatsword off-hand counterweight in a swing: horizontal reach and drop from the left shoulder (0.40 of the 0.47 arm). */
 const OFF_REACH = 0.36, OFF_DROP = -0.18;
+/** How fast the off-hand moves into and out of its swing pose (1/s): ~0.1 s, not one frame. */
+const OFF_FOLLOW = 30;
 /** Interpolate between two angles the short way round. */
 const lerpAngle = (a: number, b: number, t: number) => {
   const d = Math.atan2(Math.sin(b - a), Math.cos(b - a));
@@ -406,6 +413,15 @@ export class Player {
   dashCd = 0;
   invuln = 0;
   hurtFlash = 0;
+  /** Seconds left of the level-up glow (celebrateLevel), counting down from LEVEL_FX_TIME. */
+  private levelT = 0;
+  /** Golden column and rising rings of the level-up; a child of `orbit`, so it stays upright through flips. */
+  private readonly levelFx = new THREE.Group();
+  private readonly levelBeam = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.5, 0.62, 2.8, 16, 1, true),
+    new THREE.MeshBasicMaterial({ color: 0xffd23f, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }),
+  );
+  private readonly levelRings: THREE.Mesh[] = [];
   readonly dashDir = new THREE.Vector3();
   hitCount = 0;
   hitCountDeadeye = 0;
@@ -460,6 +476,10 @@ export class Player {
   private twistW = 1;
   /** Torso twist of the last sword swing or guard, held while twistW fades it after the swing. */
   private swingTw = 0;
+  /** Off-hand counterweight angle (swordOffHand), held like swingTw once the swing lets go of the blade. */
+  private offPhi = -Math.PI / 2;
+  /** Off-hand's own share of the swing pose: twistW snaps to 1 on a swing, the free hand gets there over a few frames. */
+  private offW = 0;
   /**
    * World yaw the body is drawn facing: follows the aim quickly but never in one frame. Running
    * past the cursor swings the aim through ~180° in a frame, which snapped the upper body round.
@@ -612,6 +632,38 @@ export class Player {
     return [this.weapon, ...this.autoWeapons.map((a) => a.def)];
   }
 
+  /** Starts the level-up animation: golden glow, a springy stretch, a light column and rising rings. */
+  celebrateLevel(): void {
+    this.levelT = LEVEL_FX_TIME;
+  }
+
+  /** True while the level-up animation is in its opening beat; the card screen waits for it. */
+  get celebrating(): boolean {
+    return this.levelT > LEVEL_FX_TIME - LEVEL_CARD_DELAY;
+  }
+
+  private updateLevelFx(dt: number): void {
+    this.levelT = Math.max(0, this.levelT - dt);
+    this.levelFx.visible = this.levelT > 0;
+    if (!this.levelFx.visible) return;
+    const u = 1 - this.levelT / LEVEL_FX_TIME; // 0 → 1 over the animation
+    this.levelFx.position.set(this.pos.x, this.y, this.pos.z);
+    // Column: shoots up fast, holds, thins and fades.
+    const rise = Math.min(1, u / 0.15);
+    this.levelBeam.scale.set(1 - 0.6 * u, rise, 1 - 0.6 * u);
+    this.levelBeam.position.y = 1.4 * rise;
+    (this.levelBeam.material as THREE.MeshBasicMaterial).opacity = 0.45 * rise * (1 - u) ** 1.5;
+    this.levelBeam.rotation.y += dt * 3;
+    // Rings: staggered, each climbs from the feet past the head, widening as it fades.
+    this.levelRings.forEach((r, i) => {
+      const t = Math.min(1, Math.max(0, (u - i * 0.12) / 0.6));
+      r.visible = t > 0 && t < 1;
+      r.position.y = 0.05 + t * 2.4;
+      r.scale.setScalar(0.8 + t * 0.9);
+      (r.material as THREE.MeshBasicMaterial).opacity = 0.9 * Math.sin(t * Math.PI);
+    });
+  }
+
   levelUpWeapon(id: WeaponId): void {
     if (!this.owns(id)) return;
     this.weaponLevels.set(id, Math.min(WEAPON_MAX_LEVEL, (this.weaponLevels.get(id) ?? 1) + 1));
@@ -732,6 +784,18 @@ export class Player {
     const silMat = new THREE.MeshBasicMaterial({ color: 0x4f86b8, depthFunc: THREE.GreaterDepth, depthWrite: false });
     this.rig = new HeroRig(this.mesh, this.bodyMat, { crown: true, shadows: true });
     this.silRig = new HeroRig(this.silhouette, silMat, { crown: false, shadows: false });
+
+    this.levelBeam.position.y = 1.4;
+    this.levelFx.add(this.levelBeam);
+    const ringGeo = new THREE.RingGeometry(0.55, 0.72, 28);
+    ringGeo.rotateX(-Math.PI / 2);
+    for (let i = 0; i < LEVEL_RINGS; i++) {
+      const r = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xfff0a0, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+      this.levelRings.push(r);
+      this.levelFx.add(r);
+    }
+    this.levelFx.visible = false;
+    this.orbit.add(this.levelFx);
 
     this.weaponPivot.rotation.order = 'YXZ';
     this.mesh.add(this.weaponPivot);
@@ -934,7 +998,12 @@ export class Player {
     this.weaponPivot.visible = b < 0.98;
     this.weaponPivot.scale.setScalar(Math.max(0.001, 1 - b));
     // Squash on the impact frame, stretch while dashing.
-    const sq = this.dashing ? -0.1 : sp ? sp.squash : 0.08 * k;
+    let sq = this.dashing ? -0.1 : sp ? sp.squash : 0.08 * k;
+    // Level-up: a quick crouch, then a springy stretch upward that settles (damped sine).
+    if (this.levelT > 0) {
+      const u = 1 - this.levelT / LEVEL_FX_TIME;
+      sq += 0.22 * Math.sin(u * Math.PI * 3) * Math.exp(-u * 4);
+    }
     this.mesh.scale.set(1 + sq * 0.6, 1 - sq, 1 + sq * 0.6);
     this.silhouette.position.copy(this.mesh.position);
     this.silhouette.rotation.copy(this.mesh.rotation);
@@ -1038,7 +1107,9 @@ export class Player {
     }
 
     // One heave per step: two steps a cycle, peaking at toe-off (gait t 0.1), starting at touch-down.
-    const u = (2 * gt + SWORD_HEAVE.rise / 2) % 1, R = SWORD_HEAVE.rise;
+    // Floored, not %: backpedalling runs walkT (and gt) negative, and a negative % fed smooth()
+    // a large negative input whose cubic exploded, pitching the torso through full forward turns.
+    const v = 2 * gt + SWORD_HEAVE.rise / 2, u = v - Math.floor(v), R = SWORD_HEAVE.rise;
     const pulse = u < R ? smooth(u / R) : 1 - smooth((u - R) / (1 - R));
     this.heave = pulse * braceW * this.run;
     if (braceW > 0) this.brace(p, braceW, run);
@@ -1060,7 +1131,7 @@ export class Player {
       } else if (id === 'bow') {
         p.hands[h].copy(this.bowDrawHand(dt)).applyMatrix4(this.weaponPivot.matrix);
       } else if (id === 'sword') {
-        this.swordOffHand(p, p.hands[h]);
+        this.swordOffHand(p, p.hands[h], dt);
       } else {
         // Sprinter's arms, elbows locked near 90°: each fist drives up to chin height as its own
         // leg trails behind (a = +1), and back past the hip as that leg reaches (a = −1).
@@ -1090,7 +1161,10 @@ export class Player {
     this.rig.pulse(this.time);
 
     this.hurtFlash = Math.max(0, this.hurtFlash - dt);
-    this.bodyMat.emissive.setRGB(this.hurtFlash * 4, 0, 0);
+    this.updateLevelFx(dt);
+    // Hurt reads red; the level-up glow adds gold on top (fades out over its last 70%).
+    const glow = this.levelT > 0 ? Math.min(1, (this.levelT / LEVEL_FX_TIME) / 0.7) * 0.55 : 0;
+    this.bodyMat.emissive.setRGB(this.hurtFlash * 4 + glow, glow * 0.8, glow * 0.2);
     // Blink while invulnerable after a hit (not while dashing).
     this.mesh.visible = this.dashing || this.invuln <= 0 || Math.floor(this.invuln * 20) % 2 === 0;
   }
@@ -1353,19 +1427,23 @@ export class Player {
   }
 
   /** Where the greatsword's free (−x) hand goes: loose at the side while dragging, counterbalancing in a swing. */
-  private swordOffHand(p: Pose, out: THREE.Vector3): void {
+  private swordOffHand(p: Pose, out: THREE.Vector3, dt: number): void {
     // Drag: the arm hangs loose a little out from the hip (balancing the weight on the right)
     // and swings gently opposite the left leg, nothing like the sprinter's chin-high pump.
     const a = Math.max(-1, Math.min(1, (p.hip![0] / Math.max(0.01, this.run) + 0.18) / 0.62)) * this.run;
     // The hand rides up a little at both ends of the swing (pendulum arc), more on the way forward,
     // so the wider swing bends the elbow instead of locking the arm straight.
     shoulderAt(p, -1, out).add(vOff.set(-0.08, -0.4 + Math.abs(a) * 0.06 + Math.max(0, a) * 0.04, 0.04 + a * 0.26));
-    const w = this.twistW;
-    if (w <= 0) return;
+    this.offW += (this.twistW - this.offW) * (1 - Math.exp(-dt * OFF_FOLLOW));
+    const w = this.offW;
+    if (w <= 0.001) return;
     // Swing and guard: the free arm counter-rotates against the blade, like a tennis forehand.
     // As the blade sweeps from front-left (−1.3) to back-right (2.3) the hand goes from out
     // front-left to back-left, and the reverse on the backhand. It never crosses the body.
-    const phi = -Math.PI / 2 - 0.5 * (wrapAngle(this.wYaw) - 0.5);
+    // Read off the blade only while the swing drives it: settling back, the blade passes ±π
+    // behind the hero, where the wrap would throw the hand to the other side in one frame.
+    if (this.swingT > 0 || this.guard) this.offPhi = -Math.PI / 2 - 0.5 * (wrapAngle(this.wYaw) - 0.5);
+    const phi = this.offPhi;
     shoulderAt(p, -1, vOff).add(vClimb.set(OFF_REACH * Math.sin(phi), OFF_DROP, OFF_REACH * Math.cos(phi)));
     out.lerp(vOff, w);
   }

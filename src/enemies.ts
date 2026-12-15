@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { ENEMIES, PROJ_Y, GRAVITY, LEVEL_H, ENEMY_CLIMB_SPEED, ELITE_HP_MULT, ELITE_DMG_MULT, ELITE_SIZE, type EnemyDef, type EnemyKind } from './config';
+import { ENEMIES, PROJ_Y, GRAVITY, LEVEL_H, ENEMY_CLIMB_SPEED, ELITE_HP_MULT, ELITE_DMG_MULT, ELITE_SIZE, BOSS_DMG_MULT, type EnemyDef, type EnemyKind } from './config';
 import type { Game } from './game';
 import { HpBar, type BarColor } from './hpbar';
 import { GroundMark } from './groundMark';
@@ -243,7 +243,7 @@ export class Enemy {
     this.lastX = x;
     this.lastZ = z;
     this.hp =this.maxHp = this.def.hp * hpScale * (elite ? ELITE_HP_MULT : 1);
-    this.dmg = this.def.damage * dmgScale * (elite ? ELITE_DMG_MULT : 1);
+    this.dmg = this.def.damage * dmgScale * (elite ? ELITE_DMG_MULT : 1) * (this.def.boss ? BOSS_DMG_MULT : 1);
     this.baseSpeed = this.def.speed * speedScale * (elite ? 0.9 : 1);
     this.radius = this.def.radius * this.size;
     this.mark = this.def.boss || elite ? new GroundMark(this.radius * 1.1, this.def.boss ? 0xff4a4a : 0xffd23f, false) : null;

@@ -11,20 +11,37 @@ import type { Player } from './player';
  *  - Quick Hands (attack speed) → a ring of bullets orbiting the hero
  *  - Fleet Foot (move speed)    → a slowing field around the hero
  *  - Vampiric (lifesteal)       → a swarm of bats that hunt foes and heal you
+ *  - Iron Skin (armor)          → shields orbiting the hero, each eats one hit and reforms
+ *  - Wisdom (XP gain)           → a rune circle that pulls XP in from afar and enriches it
  *
  * Each one has three layers: a shader-drawn ground disc showing its area of effect,
  * ambient particles and smoke drifting inside it, and its moving actors.
  */
-export type AuraId = 'bullets' | 'slow' | 'bats';
+export type AuraId = 'bullets' | 'slow' | 'bats' | 'aegis' | 'runes';
 
-/** Which card, once maxed, grants which aura. */
-export const AURA_FOR_CARD: Record<string, AuraId> = { quick: 'bullets', fleet: 'slow', vamp: 'bats' };
+/** Which card, once maxed, grants which aura. Keep in step with cards.ts AURA_CARDS. */
+export const AURA_FOR_CARD: Record<string, AuraId> = { quick: 'bullets', fleet: 'slow', vamp: 'bats', iron: 'aegis', wis: 'runes' };
+
+const SHIELD_COUNT = 3;
+const SHIELD_RADIUS = 1.3;
+/** Seconds a broken shield takes to reform; each shield keeps its own timer. */
+const SHIELD_RESPAWN = 9;
+/** Invulnerability after a shield breaks: without it a crowd pops all three in one beat. */
+const SHIELD_GRACE = 0.4;
+const RUNE_RADIUS = 2.8;
+const RUNE_PICKUP_MUL = 2.5;
+const RUNE_XP_MUL = 1.2;
 
 export const AURA_INFO: Record<AuraId, { name: string; desc: string }> = {
   bullets: { name: 'Bullet Halo', desc: 'Bullets orbit around you, shredding anything they touch' },
   slow: { name: 'Frost Field', desc: 'Foes near you move 45% slower' },
   bats: { name: 'Bat Swarm', desc: 'Bats hunt foes near you; every bite heals you' },
+  aegis: { name: 'Aegis', desc: `${SHIELD_COUNT} shields orbit you; each blocks one hit, then reforms after ${SHIELD_RESPAWN} s` },
+  runes: { name: 'Rune Well', desc: `XP is drawn in from ${RUNE_PICKUP_MUL}× farther and is worth +${Math.round((RUNE_XP_MUL - 1) * 100)}%` },
 };
+
+/** Main colour of each aura (HUD, showcase buttons, card art). */
+export const AURA_COLOR: Record<AuraId, number> = { bullets: 0xffd166, slow: 0x9fe6ff, bats: 0xff2a55, aegis: 0xb9cbe8, runes: 0xb98cff };
 
 const BULLET_COUNT = 6;
 const BULLET_RADIUS = 2.1;
@@ -71,6 +88,14 @@ interface Bat {
   rest: number;
 }
 
+interface Shield {
+  mesh: THREE.Group;
+  /** Seconds until it reforms; 0 = up. */
+  down: number;
+  /** 0..1 grow-in after reforming. */
+  pop: number;
+}
+
 /** A blood mote flying from a bitten foe back to the hero along a curve. */
 interface Drain {
   spr: THREE.Sprite;
@@ -88,6 +113,8 @@ export class Auras {
   private bullets: Orbiter[] = [];
   private bats: Bat[] = [];
   private crystals: THREE.Object3D[] = [];
+  private shields: Shield[] = [];
+  private glyphs: THREE.Object3D[] = [];
   private discs = new Map<AuraId, { mesh: THREE.Mesh; mat: THREE.ShaderMaterial; born: number }>();
   private drains: Drain[] = [];
   private drainPool: Drain[] = [];
@@ -129,6 +156,20 @@ export class Auras {
           yaw: 0, roll: 0, target: null, rest: rand(0, 1), // spread the first dives
         });
       }
+    } else if (id === 'aegis') {
+      this.addDisc(id, SHIELD_RADIUS + 0.45, 2, 0x3a5684, 0x9fb8e0, true, SHIELD_RADIUS / (SHIELD_RADIUS + 0.45));
+      for (let i = 0; i < SHIELD_COUNT; i++) {
+        const m = makeShield();
+        this.group.add(m);
+        this.shields.push({ mesh: m, down: 0, pop: 0 });
+      }
+    } else if (id === 'runes') {
+      this.addDisc(id, RUNE_RADIUS, 3, 0x6a2cf0, 0xb98cff, false); // normal blend: additive violet washes to white on grass
+      for (let i = 0; i < 6; i++) {
+        const g = makeGlyph(i);
+        this.group.add(g);
+        this.glyphs.push(g);
+      }
     } else {
       this.addDisc(id, SLOW_RADIUS, 0, 0x2e7fb5, 0xd4f7ff, true);
       for (let i = 0; i < 8; i++) {
@@ -149,6 +190,35 @@ export class Auras {
     if (id === 'bullets') { for (const o of this.bullets) this.group.remove(o.mesh); this.bullets = []; }
     if (id === 'bats') { for (const b of this.bats) this.group.remove(b.root); this.bats = []; }
     if (id === 'slow') { for (const c of this.crystals) this.group.remove(c); this.crystals = []; }
+    if (id === 'aegis') { for (const sh of this.shields) this.group.remove(sh.mesh); this.shields = []; }
+    if (id === 'runes') { for (const gl of this.glyphs) this.group.remove(gl); this.glyphs = []; }
+  }
+
+  /**
+   * Aegis: an intact shield takes the hit instead of the hero and breaks. The first one
+   * still up goes (they circle fast enough that "nearest the attacker" wouldn't read).
+   */
+  absorbHit(g: Game): boolean {
+    const sh = this.shields.find((x) => x.down <= 0);
+    if (!sh) return false;
+    sh.down = SHIELD_RESPAWN;
+    g.player.invuln = Math.max(g.player.invuln, SHIELD_GRACE);
+    const fx = g.fx, at = sh.mesh.position;
+    fx.burst(at, 0xdfe9ff, 14, 4, 0.45, 0.8);
+    fx.burst(at, 0xffd77a, 6, 3, 0.35, 0.6);
+    fx.ring(g.player.pos.x, g.player.y, g.player.pos.z, SHIELD_RADIUS + 0.3, 0xb9cbe8, 0.25);
+    fx.number(v1.set(g.player.pos.x, g.player.y + 1.4, g.player.pos.z), 'Blocked', '#cfe0ff');
+    return true;
+  }
+
+  /** Pickup radius multiplier (Rune Well). */
+  pickupMul(): number {
+    return this.active.has('runes') ? RUNE_PICKUP_MUL : 1;
+  }
+
+  /** XP multiplier (Rune Well). */
+  xpMul(): number {
+    return this.active.has('runes') ? RUNE_XP_MUL : 1;
   }
 
   private addDisc(id: AuraId, radius: number, style: number, color: number, edge: number, additive: boolean, inner = 0): void {
@@ -233,6 +303,35 @@ export class Auras {
       if (Math.random() < dt * 1.5) fx.smoke(o.mesh.position, 0, 0.25, 0, 0xcfc4ad, 0.3, 0.9, 0.16, 2.4);
       this.hitAround(g, o, 0.3, 0.45, this.power(p, 9, g), '#ffd166', 0, 0xffd166);
     });
+
+    // ── Aegis: shields circling slowly at chest height, faces turned outward. ──
+    this.shields.forEach((sh, i) => {
+      if (sh.down > 0) {
+        sh.down -= dt;
+        if (sh.down <= 0) { sh.pop = 0; fx.burst(sh.mesh.position, 0xdfe9ff, 10, 2, 0.35, 0.7); }
+      }
+      sh.mesh.visible = sh.down <= 0;
+      if (!sh.mesh.visible) return;
+      sh.pop = Math.min(1, sh.pop + dt * 3);
+      const a = this.t * 1.1 + (i / this.shields.length) * Math.PI * 2;
+      sh.mesh.position.set(px + Math.cos(a) * SHIELD_RADIUS, py + 0.9 + Math.sin(this.t * 2 + i * 2.1) * 0.07, pz + Math.sin(a) * SHIELD_RADIUS);
+      sh.mesh.rotation.set(0, Math.atan2(Math.cos(a), Math.sin(a)), Math.sin(this.t * 1.5 + i) * 0.12);
+      sh.mesh.scale.setScalar(backOut(sh.pop));
+      if (Math.random() < dt * 2) fx.mote(sh.mesh.position, rand(-0.2, 0.2), rand(0.2, 0.6), rand(-0.2, 0.2), 0xdfe9ff, 0.12, 0.6, 0.8);
+    });
+
+    // ── Rune well: glyphs hovering on the rim, motes spiralling into the hero. ──
+    if (this.glyphs.length) {
+      this.glyphs.forEach((gl, i) => {
+        const a = -this.t * 0.35 + (i / this.glyphs.length) * Math.PI * 2;
+        gl.position.set(px + Math.cos(a) * RUNE_RADIUS * 0.9, py + 0.35 + Math.sin(this.t * 1.3 + i) * 0.12, pz + Math.sin(a) * RUNE_RADIUS * 0.9);
+        gl.rotation.set(0, -a + Math.PI / 2, 0);
+      });
+      for (let n = emit(10, dt); n > 0; n--) {
+        const a = rand(0, Math.PI * 2), r = RUNE_RADIUS * rand(0.75, 1);
+        fx.mote(v1.set(px + Math.cos(a) * r, py + 0.1, pz + Math.sin(a) * r), -Math.cos(a) * r * 0.6, rand(0.4, 0.9), -Math.sin(a) * r * 0.6, Math.random() < 0.3 ? 0xffe08a : 0xc9a2ff, 0.14, 1.2, 0.9);
+      }
+    }
 
     // ── Bat swarm ──
     if (this.bats.length) this.updateBats(dt, g, this.power(p, BAT_BITE, g));
@@ -381,7 +480,10 @@ export class Auras {
   /** One-off flourish when an aura switches on: a shockwave, a ring of smoke and a burst. */
   private entrance(g: Game, id: AuraId): void {
     const p = g.player, fx = g.fx;
-    const [r, col, smokeCol] = id === 'bats' ? [BAT_REACH, 0xff2a55, 0x2a0a1c] : id === 'slow' ? [SLOW_RADIUS, 0x9fe6ff, 0xd6f1ff] : [BULLET_RADIUS, 0xffd166, 0xcfc4ad];
+    const [r, col, smokeCol] = ({
+      bats: [BAT_REACH, 0xff2a55, 0x2a0a1c], slow: [SLOW_RADIUS, 0x9fe6ff, 0xd6f1ff], bullets: [BULLET_RADIUS, 0xffd166, 0xcfc4ad],
+      aegis: [SHIELD_RADIUS + 0.5, 0xdfe9ff, 0x8a96aa], runes: [RUNE_RADIUS, 0xb98cff, 0x3a2266],
+    } as const)[id];
     fx.ring(p.pos.x, p.y, p.pos.z, r, col, 0.6);
     fx.burst(v1.set(p.pos.x, p.y + 0.6, p.pos.z), col, 24, 5, 0.7);
     for (let i = 0; i < 20; i++) {
@@ -421,7 +523,7 @@ export class Auras {
 }
 
 // ─── Ground disc shader ──────────────────────────────────────
-// One shader, three looks (uStyle): 0 frost, 1 blood mist, 2 golden orbit track.
+// One shader, four looks (uStyle): 0 frost, 1 blood mist, 2 orbit track, 3 rune circle.
 const DISC_VERT = /* glsl */ `
 varying vec2 vP;
 void main() {
@@ -476,6 +578,20 @@ void main() {
     float centre = smoothstep(0.55, 0.0, r);
     alpha = mist * 0.45 * smoothstep(1.0, 0.25, r) * (0.85 + 0.15 * heart) + rim * (0.45 + 0.45 * heart) + flow * 0.3 + centre * 0.12;
     col = mix(uColor, uEdge, clamp(rim + flow * 0.8 + heart * 0.25 * mist, 0.0, 1.0));
+  } else if (uStyle > 2.5) {
+    // Rune circle: two rims, a band of glyph segments turning one way and spokes the
+    // other, and a ripple rolling inward (XP being drawn in).
+    float rim = band(r, 0.96, 0.018);
+    float inner = band(r, 0.76, 0.012);
+    float u = (a + t * 0.25) / 6.2831853 * 20.0;
+    float cell = floor(u), seg = fract(u);
+    float glyph = band(r, 0.86, 0.035) * step(0.2, seg) * step(seg, 0.8) * step(0.3, hash(vec2(cell, 7.0)))
+                + band(r, 0.86, 0.01) * 0.6;
+    float spokes = band(fract((a - t * 0.4) / 6.2831853 * 6.0), 0.5, 0.025) * smoothstep(0.74, 0.25, r) * smoothstep(0.05, 0.3, r);
+    float pull = band(r, 1.0 - fract(t * 0.5), 0.04) * smoothstep(0.0, 0.25, r);
+    float fill = 0.05 * smoothstep(1.0, 0.0, r);
+    alpha = rim * 0.75 + inner * 0.45 + glyph * 0.55 + spokes * 0.3 + pull * 0.35 + fill;
+    col = mix(uColor, uEdge, clamp(rim + glyph * 0.8 + pull, 0.0, 1.0));
   } else {
     // Orbit track: a thin bright ring where the bullets fly, a soft glow around it
     // and ticks sliding along it.
@@ -594,6 +710,67 @@ function makeBat(): { root: THREE.Group; wings: THREE.Object3D[] } {
     wings.push(inner, outer);
   }
   return { root, wings };
+}
+
+// ─── Aegis shield and rune glyph ─────────────────────────────
+let shieldParts: { rim: THREE.BufferGeometry; face: THREE.BufferGeometry; boss: THREE.BufferGeometry; matRim: THREE.Material; matFace: THREE.Material } | null = null;
+
+/** Kite shield outline, flat side up, centred on the origin, `s` = half width. */
+function kite(s: number): THREE.Shape {
+  const sh = new THREE.Shape();
+  sh.moveTo(-s, s * 1.1);
+  sh.lineTo(s, s * 1.1);
+  sh.lineTo(s, 0);
+  sh.quadraticCurveTo(s * 0.9, -s * 0.85, 0, -s * 1.4);
+  sh.quadraticCurveTo(-s * 0.9, -s * 0.85, -s, 0);
+  sh.closePath();
+  return sh;
+}
+
+/** A small kite shield: gold rim, steel-blue face, a gold boss. Faces +z. */
+function makeShield(): THREE.Group {
+  if (!shieldParts) {
+    const ext = (s: number, depth: number, z: number) => {
+      const g = new THREE.ExtrudeGeometry(kite(s), { depth, bevelEnabled: false });
+      g.translate(0, 0, z);
+      return g;
+    };
+    const boss = new THREE.SphereGeometry(0.055, 10, 8);
+    boss.scale(1, 1, 0.6);
+    boss.translate(0, 0.03, 0.05);
+    shieldParts = {
+      rim: ext(0.25, 0.04, -0.02),
+      face: ext(0.2, 0.04, 0.0),
+      boss,
+      matRim: new THREE.MeshLambertMaterial({ color: 0xffd36a, emissive: 0x6a4a14 }),
+      matFace: new THREE.MeshLambertMaterial({ color: 0xb4cdf2, emissive: 0x34507e }),
+    };
+  }
+  const P = shieldParts;
+  const g = new THREE.Group();
+  g.add(new THREE.Mesh(P.rim, P.matRim), new THREE.Mesh(P.face, P.matFace), new THREE.Mesh(P.boss, P.matRim));
+  const glow = halo(0xcfe0ff, 1.2, 0.5);
+  glow.position.z = -0.05;
+  g.add(glow);
+  return g;
+}
+
+const glyphMat = new THREE.MeshBasicMaterial({ color: 0xd6b8ff, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+/** A standing rune: a thin polygon outline (3–6 sides by index) with a glow. */
+function makeGlyph(i: number): THREE.Object3D {
+  const sides = 3 + (i % 4);
+  const g = new THREE.Group();
+  g.add(new THREE.Mesh(new THREE.RingGeometry(0.1, 0.125, sides), glyphMat));
+  const bar = new THREE.Mesh(new THREE.PlaneGeometry(0.02, 0.16), glyphMat);
+  bar.rotation.z = i * 0.7;
+  g.add(bar, halo(0xb98cff, 0.5, 0.5));
+  return g;
+}
+
+/** Ease that overshoots a touch and settles: a shield popping back into place. */
+function backOut(x: number): number {
+  const c = 1.7, u = x - 1;
+  return 1 + (c + 1) * u * u * u + c * u * u;
 }
 
 const haloMats = new Map<string, THREE.SpriteMaterial>();

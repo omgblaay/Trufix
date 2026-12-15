@@ -5,7 +5,7 @@ import './style.css';
 import './showcase.css';
 import { Game } from './game';
 import { WEAPONS, ENEMIES, type WeaponId, type EnemyKind } from './config';
-import { AURA_INFO, type AuraId } from './auras';
+import { AURA_INFO, AURA_COLOR, type AuraId } from './auras';
 
 /**
  * Showcase page: the real game in lab mode, with a panel to switch weapons and
@@ -16,7 +16,6 @@ const game = new Game({ lab: true });
 if (import.meta.env.DEV) (window as unknown as { game: Game }).game = game;
 
 const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
-const AURA_COLOR: Record<AuraId, number> = { bullets: 0xffd166, slow: 0x9fe6ff, bats: 0xff2a55 };
 const state = { weapon: 'sword' as WeaponId, level: 1, auras: new Set<AuraId>(), autos: new Set<WeaponId>() };
 
 const panel = document.getElementById('lab')!;

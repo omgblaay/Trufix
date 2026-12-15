@@ -426,6 +426,19 @@ h2.section { font-size: 14px; letter-spacing: 0.09em; text-transform: uppercase;
 .card .pips { --c: var(--r); gap: 6px; }
 .card .pips i { width: 10px; height: 10px; }
 .card .pips.unique { font-size: 13px; }
+/* Aura cards: the aura's colour rises from the foot into transparency, its motif drifting up through it. */
+.card.aura { overflow: hidden; border-color: color-mix(in srgb, var(--a) 35%, transparent); }
+.card.aura > :not(.aura-fx):not(kbd):not(.rarity) { position: relative; }
+.card.aura > :not(.aura-fx) { z-index: 1; }
+.card .aura-fx { position: absolute; left: 0; right: 0; bottom: 0; height: 62%; pointer-events: none; z-index: 0;
+  background: linear-gradient(to top, color-mix(in srgb, var(--a) 42%, transparent), color-mix(in srgb, var(--a) 14%, transparent) 38%, transparent); }
+.card .aura-fx::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--a); box-shadow: 0 0 10px var(--a), 0 0 26px var(--a); }
+.card .aura-fx i { position: absolute; opacity: var(--o); filter: drop-shadow(0 0 6px color-mix(in srgb, var(--a) 70%, transparent)); animation: aura-drift 5s ease-in-out infinite; }
+.card .aura-fx i .px { display: block; }
+@keyframes aura-drift { 0%, 100% { translate: 0 0; rotate: -6deg; } 50% { translate: 4px -14px; rotate: 6deg; } }
+.card:hover .aura-fx { background: linear-gradient(to top, color-mix(in srgb, var(--a) 55%, transparent), color-mix(in srgb, var(--a) 18%, transparent) 42%, transparent); }
+.card .aura-tag { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; font-size: 13px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--a); border: 1px solid color-mix(in srgb, var(--a) 40%, transparent); background: color-mix(in srgb, var(--a) 12%, rgba(0,0,0,0.35)); }
+.card .aura-tag.ready { color: #fff; background: color-mix(in srgb, var(--a) 45%, transparent); box-shadow: 0 0 14px color-mix(in srgb, var(--a) 60%, transparent); }
 .ghost span { color: #ffc84a; }
 #reroll { font-size: 19px; gap: 8px; padding: 8px 14px; }
 #reroll kbd { font-size: 15px; padding: 1px 7px; }
@@ -448,6 +461,7 @@ h2.dead { color: #ffb3aa; text-shadow: 0 0 22px rgba(255, 90, 74, 0.8); }
   .shine::after, .seam.xp > i.gain { animation: none; }
   #hp-trail, #hp-fill, .seam.xp > i { transition: none; }
   .card, .weapon, .weapon .t-art, .descend, .talent { transition: none; }
+  .card .aura-fx i { animation: none; }
   #cards.enter::before, .cards-wrap > .weapon-pick, .pick-title, .pick-sub, .card, #reroll, .lvl-up, .lvl-up::before, .lvl-up b, #hp-lvl.pop, .seam.xp > i.gain { animation: none; }
 }
 

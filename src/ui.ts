@@ -16,7 +16,7 @@ import { icon, type IconName } from './icons';
 import { BAG_SIZE, type Player, type Stats } from './player';
 import { SLOTS, SLOT_NAME, AFFIXES, type StatKey, RARITY_COLOR as LOOT_COLOR, POWERS, disenchantYield, upgradeCost, enchantCost, temperCost, setStatus, itemLines, WEAPON_MAX_TIER, type Cost, compareItems, type Item, type Slot } from './loot';
 import { SETS, RESONANCE_DAMAGE, pieceStats, type SetSlot } from './sets';
-import { AURA_INFO, type AuraId } from './auras';
+import { AURA_INFO, AURA_FOR_CARD, AURA_COLOR, type AuraId } from './auras';
 import { HeroPreview } from './heroPreview';
 import { hpTickScale, applyHpTicks } from './hpTicks';
 
@@ -180,9 +180,34 @@ function cardLook(id: string): { icon: (size: number) => string; tint: string; n
 }
 const RARITY_COLOR = { common: '#8d96a8', rare: '#4aa3ff', epic: '#c56bff' } as const;
 
+/** Pixel motif floating up a card whose max unlocks each aura. */
+const AURA_MOTIF: Record<AuraId, IconName> = { bats: 'bat', bullets: 'bullet', slow: 'snowflake', aegis: 'shield', runes: 'rune' };
+/** Where the motifs sit at the card's foot: left %, bottom px, size px, opacity, drift delay s. */
+const MOTIF_SPOTS: [number, number, number, number, number][] = [
+  // Kept to the two side columns: the stack pips and the aura tag own the middle of the foot.
+  [3, 14, 38, 0.75, 0], [19, 62, 24, 0.45, 1.3], [6, 112, 20, 0.3, 2.6],
+  [80, 12, 36, 0.7, 0.6], [68, 66, 26, 0.45, 2.1], [84, 116, 20, 0.3, 1.0],
+];
+
+/**
+ * Aura cards: a glow rising from the foot of the card into transparency, the aura's motif
+ * drifting up through it, and a tag naming what the max stack unlocks.
+ */
+function auraArt(id: string, have: number, max: number): { fx: string; tag: string; color: string } | null {
+  const aura = AURA_FOR_CARD[id];
+  if (!aura) return null;
+  const color = hex(AURA_COLOR[aura]);
+  const motif = AURA_MOTIF[aura];
+  const fx = `<span class="aura-fx" aria-hidden="true">${MOTIF_SPOTS.map(([x, y, sz, o, dl]) => `<i style="left:${x}%;bottom:${y}px;--o:${o};animation-delay:-${dl}s">${icon(motif, color, sz)}</i>`).join('')}</span>`;
+  const last = have + 1 >= max;
+  const tag = `<span class="aura-tag${last ? ' ready' : ''}" title="${AURA_INFO[aura].desc}">${icon(motif, color, 16)}${last ? 'Unlocks' : `Max ${max}`} · ${AURA_INFO[aura].name}</span>`;
+  return { fx, tag, color };
+}
+
 const STAT_MARKS: { re: RegExp; icon: IconName; color: string }[] = [
   { re: /\+\d+%\s+weapon damage|\+\d+%\s+damage/gi, icon: 'fist', color: '#ff9f43' },
   { re: /attacks?\s+\+?\d+%\s+faster/gi, icon: 'hourglass', color: '#ffd166' },
+  { re: /\+\d+%\s+attack speed/gi, icon: 'hourglass', color: '#ffd166' },
   { re: /\+\d+%\s+weapon range/gi, icon: 'reach', color: '#ffb35c' },
   { re: /\+\d+%\s+knockback/gi, icon: 'fist', color: '#ffb35c' },
   { re: /\+\d+%\s+crit chance/gi, icon: 'eye', color: '#ffcf5a' },
@@ -1060,7 +1085,7 @@ export class UI {
           return `<div class="s-row wpn ${max ? 'max' : ''}" style="--c:${hex(def.color)}" title="${def.name}${perks ? ` · ${perks}` : ''}${picks(w.id).length ? ` · ${picks(w.id).join(', ')}` : ''}">${icon(w.id, undefined, 22)}<span>${def.name} <em>${i === 0 ? 'aimed' : 'auto'}</em></span><span class="pips" style="--c:${hex(def.color)};flex:none">${Array.from({ length: WEAPON_MAX_LEVEL }, (_, j) => `<i class="${j < w.level ? 'on' : ''}"></i>`).join('')}</span></div>`;
         })
         .join('');
-      const auras = d.auras.map((a) => `<div class="s-row aura" title="${AURA_INFO[a].desc}">${icon('star', '#e4c8ff', 20)}<span>${AURA_INFO[a].name}</span><b>Aura</b></div>`);
+      const auras = d.auras.map((a) => `<div class="s-row aura" title="${AURA_INFO[a].desc}">${icon(AURA_MOTIF[a], hex(AURA_COLOR[a]), 20)}<span>${AURA_INFO[a].name}</span><b>Aura</b></div>`);
       const cards = [...d.cards]
         .filter(([id]) => !id.startsWith(WEAPON_UP_PREFIX))
         .map(([id, n]) => {
@@ -1373,13 +1398,16 @@ export class UI {
             .map((c, i) => {
               const look = cardLook(c.id);
               const st = p.cardStacks.get(c.id) ?? 0;
+              const art = auraArt(c.id, st, c.maxStacks);
               return `
-            <button class="card ${c.rarity}" data-pick="${i}" style="--c:${look.tint};--r:${RARITY_COLOR[c.rarity]};--i:${i}">
+            <button class="card ${c.rarity}${art ? ' aura' : ''}" data-pick="${i}" style="--c:${look.tint};--r:${RARITY_COLOR[c.rarity]};--i:${i}${art ? `;--a:${art.color}` : ''}">
+              ${art?.fx ?? ''}
               <kbd>${i + 1}</kbd>
               <span class="rarity">${c.rarity}</span>
               <span class="art">${look.icon(124)}</span>
               <b>${c.name}</b>
               <p>${formatCardDesc(c.desc, stackCount(p, c), !!c.compound)}</p>
+              ${art?.tag ?? ''}
               ${c.maxStacks > 1 ? pips(st, c.maxStacks) : '<span class="pips unique">once</span>'}
             </button>`;
             })

@@ -37,6 +37,12 @@ export const ELITE_FIRST = 12;
 export const ELITE_HP_MULT = 16;
 export const ELITE_DMG_MULT = 1.85;
 export const ELITE_SIZE = 1.45;
+/**
+ * Bosses deal this share of their listed damage. Applies to every boss hit (melee, slams,
+ * charges, biome signatures) since they all derive from Enemy.dmg. At 1.0 a Warden charge
+ * took ~77 % of a fresh hero's 80 HP; at 0.65 it's ~50 %, so a boss hit hurts but isn't a two-shot.
+ */
+export const BOSS_DMG_MULT = 0.65;
 /** Chance a normal mob drops a coin; elites always drop ELITE_COINS. Coins last one run. */
 export const COIN_CHANCE = 0.09;
 export const ELITE_COINS = 6;

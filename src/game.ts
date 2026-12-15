@@ -9,7 +9,7 @@ import * as Mech from './biomeMechanics';
 import { GRAVITY, CLIMB_SPEED, FLIP_MIN_DROP, FLIP_HOP_V } from './config';
 import { ENEMY_HP_GROWTH, ENEMY_DMG_GROWTH, BOSS_HP_GROWTH, PROC_GROWTH, LEECH_CAP, depthScale, armorTaken } from './config';
 import { ELITE_FIRST, COIN_CHANCE, ELITE_COINS, DIAMOND_CHANCE, ELITE_DIAMONDS, BOSS_DIAMONDS, WEAPON_MAX_LEVEL, chestCost, CHEST_INTERVAL, CHEST_FIRST, CHEST_MAX } from './config';
-import { Auras, AURA_FOR_CARD, AURA_INFO } from './auras';
+import { Auras, AURA_FOR_CARD, AURA_INFO, type AuraId } from './auras';
 import type { WeaponId, EnemyKind, WeaponDef } from './config';
 import { World, STEP_H } from './world';
 import { Player, xpToLevel, applyLevelGrowth, BAG_SIZE, type AutoWeapon } from './player';
@@ -90,6 +90,9 @@ export interface ProjectileExtra {
 
 /** Distance over which a shot from a raised muzzle settles to the cruise height (PROJ_Y). */
 const MUZZLE_SETTLE = 2.5;
+
+/** Extra hit radius for the hero's shots, so near-misses on the edge of a foe still connect. */
+const FRIENDLY_HIT_PAD = 0.1;
 
 /** How a projectile glows and what it leaves behind. Distances are world units. */
 export interface TrailStyle {
@@ -501,7 +504,7 @@ export class Game implements GmHost {
         this.updateHud();
         this.updateRadar(dt);
         this.fx.update(sdt, this.camera);
-        if (this.pendingLevelUps > 0 && this.state === 'playing') this.openLevelUp();
+        if (this.pendingLevelUps > 0 && this.state === 'playing' && !this.player.celebrating) this.openLevelUp();
         break;
       }
       case 'levelup':
@@ -1605,6 +1608,7 @@ export class Game implements GmHost {
     if (this.state !== 'playing' || p.invuln > 0 || this.gmGod) return;
     amount = this.spells.playerHurt(amount, source);
     if (amount <= 0) return;
+    if (this.auras.absorbHit(this)) return;
     if (p.items.bulwark && p.bulwarkCd <= 0) {
       p.bulwarkCd = 8 / p.items.bulwark;
       p.invuln = 0.12;
@@ -2128,7 +2132,7 @@ export class Game implements GmHost {
       } else if (pr.friendly) {
         for (const e of this.enemies) {
           if (!e.active || pr.hit.has(e)) continue;
-          const dx = e.pos.x - pos.x, dz = e.pos.z - pos.z, rr = e.radius + pr.radius;
+          const dx = e.pos.x - pos.x, dz = e.pos.z - pos.z, rr = e.radius + pr.radius + FRIENDLY_HIT_PAD;
           if (dx * dx + dz * dz > rr * rr) continue;
           pr.hit.add(e);
           const sp = Math.hypot(pr.vx, pr.vz);
@@ -2184,7 +2188,7 @@ export class Game implements GmHost {
       pk.t += dt;
       const dx = p.pos.x - pos.x, dz = p.pos.z - pos.z;
       const d = Math.hypot(dx, dz);
-      if (!pk.magnet && d < p.stats.pickupRadius) { pk.magnet = true; pk.t = 0; }
+      if (!pk.magnet && d < p.stats.pickupRadius * this.auras.pickupMul()) { pk.magnet = true; pk.t = 0; }
       if (pk.magnet) {
         const step = Math.min(d, (6 + pk.t * 30) * dt);
         pos.x += (dx / (d || 1)) * step;
@@ -2211,7 +2215,7 @@ export class Game implements GmHost {
         // gaining, so an orb that triggers a level-up is already counted as in flight.
         v1.copy(pk.mesh.position).project(this.camera);
         const sx = ((v1.x + 1) / 2) * innerWidth, sy = ((1 - v1.y) / 2) * innerHeight;
-        if (pk.kind === 'xp') this.ui.flyPickup('xp', sx, sy, pk.value * p.stats.xpMult); // what gainXp actually adds
+        if (pk.kind === 'xp') this.ui.flyPickup('xp', sx, sy, pk.value * this.xpMul()); // what gainXp actually adds
         else for (let i = 0; i < pk.value; i++) this.ui.flyPickup(pk.kind, sx, sy, 1);
       }
       if (pk.kind === 'xp') this.gainXp(pk.value);
@@ -2581,14 +2585,15 @@ export class Game implements GmHost {
   }
 
   /**
-   * Chests are where cards come from. One of the three slots is reserved for a weapon
-   * upgrade (while any weapon can still level), so weapons keep pace with the stat cards.
+   * Three cards for a chest or a level-up. A chest reserves one slot for a weapon upgrade
+   * (while any weapon can still level), so weapons keep pace with the stat cards; a level-up
+   * offers stat cards only.
    */
-  private rollChestOffer(): CardDef[] {
+  private rollChestOffer(weaponSlot = true): CardDef[] {
     const p = this.player;
     const rand = () => this.rng.next();
-    const ups = weaponUpgradeCards(p);
-    let offer = !ups.length ? rollCardOffer(availableCards(p), 3, rand) : rollCardOffer(availableCards(p), 2, rand);
+    const ups = weaponSlot ? weaponUpgradeCards(p) : [];
+    let offer = !ups.length ? rollCardOffer(availableCards(p), 3, rand, p) : rollCardOffer(availableCards(p), 2, rand, p);
     if (ups.length) offer.splice(this.rng.int(0, offer.length), 0, this.rng.pick(ups));
     // A duo the hero just unlocked always shows up, so building toward one pays off visibly.
     const duos = availableDuos(p).filter((d) => !offer.includes(d));
@@ -2751,10 +2756,15 @@ export class Game implements GmHost {
   }
 
   // ─── Leveling ──────────────────────────────────────────────
+  /** Everything that scales an XP orb: Wisdom and the Rune Well aura. */
+  private xpMul(): number {
+    return this.player.stats.xpMult * this.auras.xpMul();
+  }
+
   private gainXp(v: number): void {
     if (this.lab) return; // no level-up screens on the showcase page
     const p = this.player;
-    const amt = v * p.stats.xpMult;
+    const amt = v * this.xpMul();
     p.xp += amt;
     this.run.xp += amt;
     while (p.xp >= xpToLevel(p.level)) {
@@ -2764,19 +2774,27 @@ export class Game implements GmHost {
       p.hp += gain; // the new max HP comes filled, not empty
       this.pendingLevelUps++;
       this.ui.toastLevel(p.level, gain);
+      p.celebrateLevel();
+      this.fx.burst(v1.set(p.pos.x, p.y + 0.6, p.pos.z), 0xffd23f, 28, 5, 0.7);
+      this.fx.ring(p.pos.x, p.y + 0.05, p.pos.z, 2.2, 0xffd23f, 0.5);
     }
   }
 
   /**
-   * Resolves queued level-ups. Their stat growth was already applied in gainXp, so a level
-   * just celebrates: cards come from chests, power from gear.
+   * Resolves one queued level-up with a pick of three stat cards. Several queued at once open
+   * one after another: pickCard drops back to 'playing' and the next frame opens the next.
    */
   private openLevelUp(): void {
     const p = this.player;
-    this.pendingLevelUps = 0;
-    this.fx.burst(v1.set(p.pos.x, p.y + 0.6, p.pos.z), 0xffd23f, 20, 4, 0.6);
-    // No floating "Level N" here: the level-up toast (ui.toastLevel, fired in gainXp) names the level.
-    this.ui.popLevel();
+    this.pendingLevelUps--;
+    const offer = this.rollChestOffer(false);
+    // Every stat maxed: the level-up still celebrates (gainXp), there's just nothing to pick.
+    if (!offer.length) { this.pendingLevelUps = 0; return; }
+    this.offer = offer;
+    this.offerSource = 'level';
+    this.state = 'levelup';
+    this.ui.clearPointers();
+    this.ui.showCards(this.offer, p, (i) => this.pickCard(i), () => this.reroll());
   }
 
   private pickCard(i: number): void {
@@ -2818,6 +2836,9 @@ export class Game implements GmHost {
     if (this.offerSource === 'chest') {
       this.offer = this.rollChestOffer();
       this.ui.showCards(this.offer, p, (i) => this.pickCard(i), () => this.reroll(), false, 'Chest');
+    } else {
+      this.offer = this.rollChestOffer(false);
+      this.ui.showCards(this.offer, p, (i) => this.pickCard(i), () => this.reroll());
     }
   }
 
@@ -2883,7 +2904,7 @@ export class Game implements GmHost {
   }
 
   gmAddXp(n: number): void {
-    this.gainXp(n / this.player.stats.xpMult); // raw XP, not scaled by Wisdom
+    this.gainXp(n / this.xpMul()); // raw XP, not scaled by Wisdom or the Rune Well
   }
 
   gmAddGems(n: number): void {
@@ -2936,7 +2957,7 @@ export class Game implements GmHost {
     this.addPlayerMesh();
   }
 
-  labAura(id: 'bullets' | 'slow' | 'bats', on: boolean): void {
+  labAura(id: AuraId, on: boolean): void {
     if (on) this.auras.unlock(id);
     else this.auras.remove(id);
   }

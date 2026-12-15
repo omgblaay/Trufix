@@ -99,6 +99,7 @@ const CARD_SPECS: CardSpec[] = [
     name: "Long Reach",
     category: "weapon",
     rarity: "common",
+    weapons: [...MELEE, "tesla"],
     desc: "+8% weapon range",
     apply: (p) => {
       p.mods.rangeMult += 0.08;

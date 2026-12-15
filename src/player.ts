@@ -34,7 +34,7 @@ export function baseStats(fx: TalentFx = emptyFx()): Stats {
     lifesteal: 0.003 + fx.lifesteal, // 0.3% of damage dealt comes back as HP
     regen: fx.regen,
     critChance: 0.05 + fx.critChance,
-    critMult: 2,
+    critMult: 2 + fx.critDmg,
     pickupRadius: 3.3 * (1 + fx.pickupPct),
     xpMult: 1 + fx.xpPct,
     dashCooldown: 1.1,

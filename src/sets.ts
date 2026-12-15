@@ -57,7 +57,7 @@ const EFFECTS = [
  */
 const AFFINITY_POOL: Record<Affinity, StatKey[]> = {
   melee: ['meleeDamage', 'lifesteal', 'maxHp', 'critDmg', 'armor'],
-  ranged: ['projDamage', 'attackSpeed', 'crit', 'moveSpeed', 'range'],
+  ranged: ['projDamage', 'attackSpeed', 'crit', 'moveSpeed', 'critDmg'],
   nova: ['novaDamage', 'attackSpeed', 'regen', 'maxHp', 'dashCd'],
   any: ['damage', 'crit', 'maxHp', 'lifesteal', 'attackSpeed'],
 };

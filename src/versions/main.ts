@@ -42,6 +42,8 @@ const state = {
   elite: false,
   /** Gallery: show every version's shots, or only the selected one's. */
   galleryAll: false,
+  /** TL;DR: one compact card per update instead of the full per-version breakdown. */
+  tldr: new URLSearchParams(location.search).has('tldr'),
 };
 if (vIndex(state.v) < 0) state.v = ORDER[ORDER.length - 1];
 
@@ -213,14 +215,18 @@ function shell(): void {
     <header class="top">
       <div>
         <h1>Historia wersji</h1>
-        <p class="sub">Trufix · proces projektowy odtworzony z logów sesji i commitów (9–11 grudnia 2026) · ${VERSIONS.length} wersji</p>
+        <p class="sub">Trufix · proces projektowy odtworzony z logów sesji i commitów (${VERSIONS[0].day}–${VERSIONS[VERSIONS.length - 1].day} grudnia 2026) · ${VERSIONS.length} wersji</p>
       </div>
+      <div class="pick">
+      <button id="tldr-btn" class="tldr-btn" aria-pressed="false" title="Skrót: tylko co zmieniło się w każdej aktualizacji">TL;DR</button>
       <label class="pick">
         <span>Wersja</span>
         <select id="ver">${VERSIONS.map((v) => `<option value="${v.id}">${v.label} · ${v.name}</option>`).join('')}</select>
       </label>
+      </div>
     </header>
     <nav class="timeline" id="timeline" style="--n:${VERSIONS.length}">${VERSIONS.map((v) => `<button data-v="${v.id}"><b>${v.label}</b><span>${v.name}</span><em>${v.day} gru · ${v.time}</em></button>`).join('')}</nav>
+    <section id="tldr" class="tldr"></section>
     <section id="overview"></section>
     <nav class="jump">${[['aspects', 'Aspekty'], ['s-hero', 'Bohater'], ['s-weapons', 'Bronie'], ['s-map', 'Mapa'], ['s-enemies', 'Przeciwnicy'], ['s-colors', 'Kolory'], ['s-hud', 'HUD'], ['s-mech', 'Mechaniki'], ['s-gallery', 'Galeria']].map(([id, n]) => `<a href="#${id}">${n}</a>`).join('')}</nav>
     <section><h2>Co było w tej wersji</h2><p class="hint">Podświetlony etap obowiązywał w wybranej wersji. Aspekty, których jeszcze nie było, są wyszarzone.</p><div class="aspects" id="aspects"></div></section>
@@ -279,7 +285,7 @@ function shell(): void {
       <div class="gallery" id="gallery"></div>
     </section>
     <dialog id="lightbox"><img alt=""><p></p></dialog>
-    <footer>Źródło: transkrypty sesji Claude Code, kopie zapasowe plików (~/.claude/file-history) i commity 29df4f7–1d8ae8d. v0.1–v0.8 powstały przed pierwszym commitem, więc ich kod pośredni to rekonstrukcja; v1.0 to niezacommitowany stan z 11 grudnia. Każdy etap podaje godzinę logu albo commit.</footer>
+    <footer>Źródło: transkrypty sesji Claude Code, kopie zapasowe plików (~/.claude/file-history) i commity 29df4f7–1d8ae8d. v0.1–v0.8 powstały przed pierwszym commitem, więc ich kod pośredni to rekonstrukcja; v1.0 trafiła do repo razem z porankiem 12 grudnia (1fbe5d6). Każdy etap podaje godzinę logu albo commit.</footer>
   `;
 
   for (const el of app.querySelectorAll<HTMLElement>('[data-hero]')) views.push(heroView(el, HERO_BUILDERS[el.dataset.hero!]));
@@ -296,7 +302,11 @@ function shell(): void {
   app.addEventListener('click', (e) => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('button');
     if (!b) return;
-    if (b.dataset.act) {
+    if (b.classList.contains('more')) {
+      setTldr(false);
+      setVersion(b.dataset.v as VersionId);
+      scrollTo({ top: 0 });
+    } else if (b.dataset.act) {
       state.moving = b.dataset.act === 'move';
       for (const x of app.querySelectorAll('[data-act]')) x.classList.toggle('on', x === b);
     } else if (b.dataset.cam) {
@@ -332,7 +342,49 @@ function shell(): void {
     state.speed = Number(speed.value);
     document.getElementById('speed-out')!.textContent = `${state.speed.toFixed(1)}×`;
   });
+  document.getElementById('tldr-btn')!.addEventListener('click', () => setTldr(!state.tldr));
   setVersion(state.v);
+  setTldr(state.tldr);
+}
+
+/**
+ * The one picture a TL;DR card shows for an update, or null for none. Featured shots come
+ * with a hand-written caption, so they win over raw session screenshots.
+ */
+function coverShot(v: VersionId): { file: string; caption: string } | null {
+  const featured = Object.values(FEATURED).flat().find((f) => f.since === v);
+  if (featured) return { file: featured.file, caption: featured.caption };
+  const shots = (SHOTS as { f: string; t: string; d: string; v: VersionId }[]).filter((s) => s.v === v);
+  // TODO(human): pick the raw session shot that best stands for this update (now: simply the last one).
+  const last = shots[shots.length - 1];
+  return last ? { file: last.f, caption: `${ver(v).label} · ${Number(last.d)} gru ${last.t}` } : null;
+}
+
+/** TL;DR feed: newest update first, its summary, what changed, and at most one picture. */
+function renderTldr(): void {
+  document.getElementById('tldr')!.innerHTML = [...VERSIONS].reverse().map((V) => {
+    const changes = ASPECTS.flatMap((a) => a.states.filter((s) => s.since === V.id).map((s) => ({ aspect: a.name, title: s.title })));
+    const shot = coverShot(V.id);
+    return `
+      <article class="${shot ? '' : 'no-shot'}">
+        <header><b>${V.label}</b><h3>${V.name}</h3><em>${V.day} gru</em></header>
+        <p>${V.summary}</p>
+        ${changes.length ? `<ul>${changes.map((c) => `<li><span>${c.aspect}</span>${esc(c.title)}</li>`).join('')}</ul>` : ''}
+        <button class="more" data-v="${V.id}">Pełny opis →</button>
+        ${shot ? `<figure data-shot="${shot.file}" data-cap="${esc(shot.caption)}"><img src="/history/shots/${shot.file}" loading="lazy" alt=""></figure>` : ''}
+      </article>`;
+  }).join('');
+}
+
+function setTldr(on: boolean): void {
+  state.tldr = on;
+  app.classList.toggle('is-tldr', on);
+  canvas.style.display = on ? 'none' : '';
+  const b = document.getElementById('tldr-btn')!;
+  b.classList.toggle('on', on);
+  b.setAttribute('aria-pressed', String(on));
+  history.replaceState(null, '', `?v=${state.v}${on ? '&tldr' : ''}`);
+  if (on) renderTldr();
 }
 
 function renderWeaponPicker(): void {
@@ -434,7 +486,7 @@ function renderGallery(): void {
 
 function setVersion(v: VersionId): void {
   state.v = v;
-  history.replaceState(null, '', `?v=${v}`);
+  history.replaceState(null, '', `?v=${v}${state.tldr ? '&tldr' : ''}`);
   (document.getElementById('ver') as HTMLSelectElement).value = v;
   for (const b of app.querySelectorAll<HTMLElement>('#timeline [data-v]')) {
     const i = vIndex(b.dataset.v as VersionId);
@@ -507,6 +559,7 @@ function frame(): void {
   if (canvas.width !== Math.floor(w * renderer.getPixelRatio()) || canvas.height !== Math.floor(h * renderer.getPixelRatio())) renderer.setSize(w, h, false);
   renderer.setScissor(0, 0, w, h);
   renderer.clear();
+  if (state.tldr) return;
   for (const v of views) {
     const r = v.el.getBoundingClientRect();
     if (r.bottom < 0 || r.top > h || r.right < 0 || r.left > w) continue;

@@ -251,7 +251,7 @@ function itemStatList(it: Item, ic = 14, compact = false): string {
 /** Icon per talent node. */
 const NODE_ICON: Record<string, IconName> = {
   b_edge: 'sword', b_vital: 'heart', b_arc: 'arc', b_skin: 'shield', b_heavy: 'fist', b_reach: 'reach', b_blood: 'drop', b_cap: 'skull',
-  h_fletch: 'bow', h_swift: 'boot', h_draw: 'hourglass', h_eye: 'eye', h_falcon: 'feather', h_wings: 'feather', h_broad: 'arrow', h_long: 'reach', h_cap: 'arrows',
+  h_fletch: 'bow', h_swift: 'boot', h_draw: 'hourglass', h_eye: 'eye', h_falcon: 'feather', h_wings: 'feather', h_broad: 'arrow', h_long: 'skull', h_cap: 'arrows',
   a_kindle: 'fireball', a_scholar: 'star', a_blast: 'bomb', a_fortune: 'gem', a_focus: 'hourglass', a_well: 'drop', a_might: 'fist', a_cap: 'flame',
 };
 const TALENT_ICON: Record<'vitality' | 'might' | 'swiftness' | 'resilience' | 'scholar' | 'fortune', [IconName, string]> = {
@@ -986,7 +986,10 @@ export class UI {
       stat(TI.might, 'Damage', hit.toFixed(hit < 10 ? 1 : 0), hit > sel.damage * weaponLevelDamage(1) + 1e-6),
       stat(CARD_ICON.quick, 'Attacks/s', rate.toFixed(1), rate > 1 / sel.cooldown + 1e-6),
       stat(CARD_ICON.ember, 'DPS', Math.round(hit * rate * (sel.kind === 'projectile' ? Math.max(1, loadout.player.projCountOf(sel)) : 1)).toString(), false),
-      stat(CARD_ICON.reach, 'Range', loadout.player.rangeOf(sel).toFixed(1), loadout.player.rangeOf(sel) > sel.range + 1e-6),
+      // Shooting range outreaches the screen, so ranged weapons show pierce instead.
+      sel.kind === 'projectile'
+        ? stat(CARD_ICON.pierce, 'Pierce', String(loadout.player.pierceOf(sel)), loadout.player.pierceOf(sel) > sel.pierce)
+        : stat(CARD_ICON.reach, 'Range', loadout.player.rangeOf(sel).toFixed(1), loadout.player.rangeOf(sel) > sel.range + 1e-6),
       stat(TI.resilience, 'Armor', String(Math.round(st.armor)), st.armor > bare.armor),
       stat(TI.swiftness, 'Speed', st.moveSpeed.toFixed(1), st.moveSpeed > bare.moveSpeed + 1e-6),
       stat(CARD_ICON.keen, 'Crit', `${Math.round(st.critChance * 100)}% ×${+st.critMult.toFixed(2)}`, st.critChance > bare.critChance + 1e-6),

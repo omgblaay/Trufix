@@ -99,8 +99,10 @@ const STYLE_KEYS: readonly StatKey[] = ['meleeDamage', 'projDamage', 'novaDamage
 type PoolEntry = StatKey | 'style';
 
 /** Stats an item of `slot` can still gain, given the ones it has. Weapons never roll style (their kind is the style). */
-function affixPool(slot: Slot, have: readonly StatKey[]): PoolEntry[] {
-  const free = SLOT_AFFIXES[slot].filter((s) => !have.includes(s) && !STYLE_KEYS.includes(s));
+function affixPool(slot: Slot, have: readonly StatKey[], kind?: WeaponId): PoolEntry[] {
+  // Shooting range already outreaches the screen, so ranged weapons skip it.
+  const skip = (s: StatKey) => s === 'range' && !!kind && WEAPONS[kind].kind === 'projectile';
+  const free = SLOT_AFFIXES[slot].filter((s) => !have.includes(s) && !STYLE_KEYS.includes(s) && !skip(s));
   return slot === 'weapon' || have.some((s) => STYLE_KEYS.includes(s)) ? free : [...free, 'style'];
 }
 
@@ -218,20 +220,20 @@ function rollImplicit(slot: Slot, ilvl: number, rand: Rand): number {
  * Rolls a fresh item. `weapon` is the run's aimed weapon: half the weapon drops are that kind
  * (usable right away), the rest any kind (for a later loadout).
  */
-export function rollItem(source: LootSource, ilvl: number, weapon: WeaponId, rand: Rand, opts: { slot?: Slot; rarity?: LootRarity } = {}): Item {
+export function rollItem(source: LootSource, ilvl: number, weapon: WeaponId, rand: Rand, opts: { slot?: Slot; rarity?: LootRarity; kind?: WeaponId } = {}): Item {
   const slot = opts.slot ?? pick(rand, SLOTS);
+  const kind = slot === 'weapon' ? (opts.kind ?? (rand() < 0.5 ? weapon : pick(rand, Object.keys(WEAPONS) as WeaponId[]))) : undefined;
   const rarity = opts.rarity ?? rollRarity(source, ilvl, rand);
   const [lo, hi] = AFFIX_COUNT[rarity];
   let count = lo + Math.floor(rand() * (hi - lo + 1));
   if (count > 0 && (slot === 'amulet' || slot === 'ring')) count++;
-  const pool = affixPool(slot, []);
+  const pool = affixPool(slot, [], kind);
   const affixes: Affix[] = [];
   while (affixes.length < count && pool.length) {
     const stat = drawAffix(pool, rand, weapon);
     affixes.push({ stat, value: rollAffixValue(stat, ilvl, rand) });
   }
   const power = rarity === 'legendary' ? pick(rand, POWER_IDS) : undefined;
-  const kind = slot === 'weapon' ? (rand() < 0.5 ? weapon : pick(rand, Object.keys(WEAPONS) as WeaponId[])) : undefined;
   const base = kind ? WEAPONS[kind].name : BASES[slot as Exclude<Slot, 'weapon'>][tier(ilvl)];
   const name =
     rarity === 'legendary' ? `${POWERS[power!].name} ${base}`
@@ -410,7 +412,7 @@ export function enchantItem(it: Item, rand: Rand): void {
   it.rarity = next;
   let want = AFFIX_COUNT[next][0] + (it.slot === 'amulet' || it.slot === 'ring' ? 1 : 0);
   if (next === 'magic') want = Math.max(want, 1);
-  const pool = affixPool(it.slot, it.affixes.map((a) => a.stat));
+  const pool = affixPool(it.slot, it.affixes.map((a) => a.stat), it.weapon);
   while (it.affixes.length < want && pool.length) {
     const stat = drawAffix(pool, rand);
     it.affixes.push({ stat, value: rollAffixValue(stat, it.ilvl, rand) });
@@ -428,7 +430,5 @@ export function craftCost(ilvl: number): Cost {
   return { metal: Math.round(20 + 1.6 * ilvl), diamonds: 3 + Math.floor(ilvl / 8) };
 }
 export function craftWeapon(weapon: WeaponId, ilvl: number, rand: Rand): Item {
-  const it = rollItem('mob', ilvl, weapon, rand, { slot: 'weapon', rarity: 'magic' });
-  if (it.weapon !== weapon) { it.weapon = weapon; it.name = `${AFFIXES[it.affixes[0].stat].prefix} ${WEAPONS[weapon].name}`; }
-  return it;
+  return rollItem('mob', ilvl, weapon, rand, { slot: 'weapon', rarity: 'magic', kind: weapon });
 }

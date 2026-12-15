@@ -1,11 +1,12 @@
 /**
  * Design history of the game (times are local, UTC+1), reconstructed from the Claude Code session logs of
- * 2026-12-09 – 2026-12-11. v0.1–v0.6 predate the first commit; v0.9 is commits 29df4f7–1d8ae8d (10 Dec);
- * v1.0 is the uncommitted work of 11 Dec. Every state below cites the log time or file it comes from;
+ * 2026-12-09 – 2026-12-15. v0.1–v0.6 predate the first commit; v0.9 is commits 29df4f7–1d8ae8d (10 Dec);
+ * v1.0 is the work of 11 Dec (committed with the morning of 12 Dec as 1fbe5d6); v1.1 is 1fbe5d6–69df6a7 (12 Dec);
+ * v1.2 is 0f22211–141c7c6 (15 Dec). Every state below cites the log time or file it comes from;
  * prompts are the designer's own words from those sessions.
  */
 
-export type VersionId = 'v01' | 'v02' | 'v03' | 'v04' | 'v05' | 'v06' | 'v07' | 'v08' | 'v09' | 'v10';
+export type VersionId = 'v01' | 'v02' | 'v03' | 'v04' | 'v05' | 'v06' | 'v07' | 'v08' | 'v09' | 'v10' | 'v11' | 'v12';
 
 export interface Version {
   id: VersionId;
@@ -69,9 +70,19 @@ export const VERSIONS: Version[] = [
     prompts: ['1 run = 5 stages… levels should be aroun 20 different. each should have 5 difficulties to pick from', 'the start menu should be divided into sections as well - talents, backpack etc', 'make the levels a vertical list on left - details on right - difficulty should be a button that opes a modal', 'the lines on hp bar should be just half height (touching top) for 10hps'],
   },
   {
-    id: 'v10', day: 11, label: 'v1.0', name: 'Biomy i oprawa', time: '18:56–21:31 (obecna)',
+    id: 'v10', day: 11, label: 'v1.0', name: 'Biomy i oprawa', time: '18:56–21:31',
     summary: '8 biomów (Quarry, Meadow, Frost, Volcanic, Elven Wilds, Old City, Neon Sprawl, Abyss) z teksturami, rekwizytami, ikonami i mieszankami dwóch biomów na jednym poziomie. Każdy biom dodaje jedną regułę każdemu zwykłemu wrogowi i ubiera go inaczej; plamy lawy, lodu, pyłku i szczeliny otchłani. Rezonans setów w ich biomach. Momentum i kapliczki (po Megabonku), wrogowie wspinają się po ścianach, bossowie nieprzesuwalni podczas rzucania. Pad i dotyk w poziomie, ekrany VICTORY / DEFEAT, nowy styl menu (złote przyciski, Unbounded).',
     prompts: ['make colors and textures (like for example green and grass, or lava and fire, or ice or medival city, or elves land, or cuperpunk city) assigned each level + icon of their biome', 'add controller and mobile horizontal support', 'bosses when charging spell should not be able to be moved… they should get tilted a little', 'mobs should be able to climb walls, but slower than player', 'add animated Victory and Loss (red for loss with bloddy font) screen text', 'Take the best ideas from most popular rogue likes and completely mix them. What makes megabonk such a success?', 'We need to fix the scaling on mobile'],
+  },
+  {
+    id: 'v11', day: 12, label: 'v1.1', name: 'Trufix', time: '12:00–14:40', commits: ['1fbe5d6', 'dae0f5f', 'fa9d320', '5230804', 'cfd35ea', '4195cfe', '8309173', '69df6a7'],
+    summary: 'Gra dostaje nazwę Trufix (wszędzie, także na ekranie startowym). Mapy spłaszczone: mniej zmian poziomu, bez ciasnych tuneli, wyższe fragmenty mają min. 2 pola. Bardziej szczegółowe modele wrogów. HUD: waluty w jednym miejscu (z ikoną skrzyni ✓/✗ i metalem), podzielona lista statystyk, tooltipy po najechaniu na elementy HUD, toasty po zebraniu przedmiotu, leczeniu i level-upie. Ekran ładowania do czasu fontów i pierwszej klatki, shadery nie kompilują się od nowa między etapami, naprawiony bieg z mieczem (tors obracał się o 360°), płynniejszy flip, osłabieni bossowie.',
+    prompts: ['maps are too uneven, there are too many levels change, tight tunnels etc, dont allow it', 'modele enemy powinny byc bardziej dopracowane i szczegolowe', 'when in game you hover over any parts (chest, any hud elements like diamonds etc) show a tooltip', 'place all the currencies in one place', 'name it trufix', 'running with sword animation is broken, it move the upper body a lot, it rotates', 'bosses are too op now xd', 'add a loading screen that shows if the game is loading (game files)'],
+  },
+  {
+    id: 'v12', day: 15, label: 'v1.2', name: 'Talenty i menu', time: '09:38–12:55 (obecna)', commits: ['0f22211', '1039770', '3b7da43', '141c7c6'],
+    summary: 'Talenty meta zastąpione trzema drzewkami broni (Blade / Hunt / Arcana) z bronią startową każde, presetami i sokołem-zwiadowcą w Hunt; 4 bronie odblokowuje drzewko, 4 wyzwania konta. Zmaksowana karta daje aurę (m.in. Aegis: 3 tarcze, Rune Well: XP z daleka), a każda wzięta karta obniża szansę na kolejną o 15%. Większy hitbox broni dystansowych, kontur modeli bohatera i wrogów. Nowy, gładszy model bohatera z większą koroną. Menu na cały ekran: logo → lista przycisków → konto; w Graj bohater z konturem, drzewko i broń, trudność jako suwak, portrety wrogów z kartami % tłumu, linia bossów z kropkami etapów. Karty przedmiotów z podglądem statystyk, ikoną stylu (melee / dystans) i ostrzeżeniem o niedopasowanej broni.',
+    prompts: ['currently no upgrades happen when leveling up, each statistic should have nore level to progress but smaller upgrades', 'ranged weapons should have slightly bigger hitbox', 'add models outlines (players and enemies)', 'make a weapon talents tree  melee, ranged, spelss (or something similar) pick 3 base weapons', 'weapons should be unlocked via talent trees, or challenges', 'rebuild menu, make it use whole screen, menu options should be a list of buttons, more visible', 'dufficulty of level should be a slider with stops not a go to modal', 'change the % line for foes into the cards % with based on their crowd %', 'add a warining if you have more melee build and non melee weapon picked'],
   },
 ];
 
@@ -110,6 +121,9 @@ export const ASPECTS: Aspect[] = [
       { since: 'v05', title: 'Połączone, zwężane kończyny', source: 'hero.ts, 16:28 + 22:02',
         why: '„make the player model with connected elements… the legs are too short currently”',
         points: ['Kończyny zwężane od stawu do stawu (biodro 0.074 → kostka 0.04), szyja, wydłużone stopy', 'Udo i goleń po 0.33, biodra na 0.70 — noga 0.66 vs 0.37 w v0.3 (~1.8×)', 'Klatka piersiowa „do przodu” (chest) dla postawy silnego wojownika'] },
+      { since: 'v12', title: 'Gładki model i większa korona', source: 'heroBody.ts / heroCrown.ts / outline.ts, commit 1039770 (15 gru 10:11–11:40)',
+        why: '„rework player model, it looks like it has tits now… with smooth model”',
+        points: ['Ciało przeniesione do heroBody.ts: gładkie stawy, klatka szersza niż dół tułowia, smuklejsza góra, mniej żółci', 'Korona jako osobny, większy model (heroCrown.ts)', 'Kontur jednego piksela gry wokół bohatera i wrogów (stencil), schowany pod paskami HP'] },
     ],
   },
   {
@@ -198,6 +212,9 @@ export const ASPECTS: Aspect[] = [
       { since: 'v10', title: '8 biomów i mieszanki', source: 'biomes.ts / world.ts, 11 gru 18:56–19:45',
         why: '„make colors and textures… assigned each level + icon of their biome next to it. maybe also MIXs”',
         points: ['Quarry, Meadow, Frost, Volcanic, Elven Wilds, Old City, Neon Sprawl, Abyss', 'Tekstura 16×16 rysowana proceduralnie + warstwa świecenia (pęknięcia lawy, neony, runy)', 'Rekwizyty bez kolizji rozsiane po wyspie, ikona biomu przy poziomie', 'Mieszanka: każda komórka należy do jednego z dwóch biomów — prawdziwe łaty, nie błotnisty blend', 'Plamy zagrożeń: lawa, lód, chmury pyłku, szczeliny otchłani'] },
+      { since: 'v11', title: 'Równiejszy teren', source: 'world.ts, 12 gru 12:04–12:55',
+        why: '„maps are too uneven, there are too many levels change, tight tunnels etc, dont allow it”',
+        points: ['Mniej zmian wysokości, bez ciasnych tuneli', 'Każdy wyższy fragment ma co najmniej 2 pola — bez cienkich ścianek'] },
     ],
   },
   {
@@ -222,6 +239,9 @@ export const ASPECTS: Aspect[] = [
       { since: 'v10', title: 'Jedna reguła na biom', source: 'biomeMechanics.ts / enemyLooks.ts, 11 gru 19:09–19:45',
         why: '„mobs should be able to climb walls, but slower than player”',
         points: ['Role te same wszędzie, biom dodaje regułę: np. Frost — tarcza lodu −55% z przodu, Volcanic — płonące ślady, City — beczka prochu odpala inne', 'Ubiór per biom: odcień + kilka części na rig, sylwetki ról nienaruszone', 'Wrogowie wspinają się po ścianach, wolniej niż gracz', 'Każda kapliczka naładowana w runie: wrogowie +6% HP i obrażeń'] },
+      { since: 'v11', title: 'Detal i słabsi bossowie', source: 'enemies.ts, 12 gru 12:00–13:41',
+        why: '„modele enemy powinny byc bardziej dopracowane i szczegolowe” / „bosses are too op now xd”',
+        points: ['Bardziej szczegółowe modele wrogów', 'Bossowie po poprawkach biją słabiej'] },
     ],
   },
   {
@@ -248,6 +268,9 @@ export const ASPECTS: Aspect[] = [
       { since: 'v10', title: 'Pomysły z roguelike’ów', source: 'momentum.ts / shrines.ts / setEffects.ts, 11 gru 21:13–21:25',
         why: '„Take the best ideas from most popular rogue likes and completely mix them”',
         points: ['Momentum (Megabonk): ruch = szybkość i obrażenia', 'Kapliczki ładowania: 4 s w kręgu → darmowa karta, ale każdy wróg +6% HP/dmg (jak Shrine of the Mountain z Risk of Rain)', 'Rezonans: 2+ części setu w jego biomie → +10% obrażeń i efekt 4-części już od 2'] },
+      { since: 'v12', title: 'Drzewka broni, aury, odblokowania', source: 'talents.ts / challenges.ts / auras.ts / falcon.ts, commity 0f22211 + 1039770 (15 gru 09:38–11:12)',
+        why: '„make a weapon talents tree  melee, ranged, spelss… pick 3 base weapons”',
+        points: ['Talenty meta → 3 drzewka: Blade (miecz), Hunt (łuk), Arcana (Ember Staff); węzły ogólne i tylko dla broni z rodziny', 'Punkty z poziomów konta, każdy preset ma pełną pulę; w Hunt sokół, który leci po kule XP', '4 bronie odblokowuje węzeł drzewka, 4 wyzwania konta (np. 400 zabójstw bronią białą)', 'Zmaksowana karta daje aurę (Aegis: 3 tarcze po 1 trafieniu, Rune Well: XP z 2.5× dalej i +20%); każda wzięta karta ×0.85 szansy', 'Bronie dystansowe mają większy hitbox'] },
     ],
   },
   {
@@ -271,6 +294,12 @@ export const ASPECTS: Aspect[] = [
       { since: 'v10', title: 'Złoto, połysk i mobile', source: 'style.css / endTitle.ts / touch.ts, 11 gru 19:06–21:04',
         why: '„Take the blue from the buttons and hud in general. Make them also have the shine effect from victory/loss screens”',
         points: ['VICTORY (złoto) / DEFEAT (krwawy Nosifer): litery spadają po kolei, przez słowo przechodzi anime-błysk, po 1 s panel ze statystykami', 'Przyciski menu: żółte złoto po przekątnej, białe litery z czarnym konturem, font Unbounded', 'Dotyk: pływający lewy drążek, prawy drążek = kierunek ataku; obsługa pada; tylko poziomo', 'Skalowanie mobile: kamera, efekt zbierania, znaczniki przy krawędzi ekranu'] },
+      { since: 'v11', title: 'HUD pod jedną ręką', source: 'ui.ts / hoverTip.ts / main.ts, commity fa9d320 + 4195cfe (12 gru 12:59–13:33)',
+        why: '„when in game you hover over any parts… show a tooltip with name and for diamonds etc short explanation”',
+        points: ['Waluty w jednym miejscu, przy monetach skrzynia z ✓/✗, dodany metal', 'Lista statystyk podzielona na grupy, toasty po przedmiocie, leczeniu i level-upie', 'Tooltipy po najechaniu na elementy HUD', 'Ekran ładowania do czasu fontów i pierwszej klatki, nazwa Trufix'] },
+      { since: 'v12', title: 'Menu na cały ekran', source: 'ui.ts / foePortraits.ts / style.css, commity 3b7da43 + 141c7c6 (15 gru 11:03–12:55)',
+        why: '„rebuild menu, make it use whole screen, menu options should be a list of buttons, more visible”',
+        points: ['Logo → lista przycisków → konto; większe marginesy i tekst', 'Graj: bohater z konturem, nazwa i kierunek drzewka, wybrana broń; trudność jako suwak zamiast modala', 'Portrety wrogów z dużym % tłumu na kartach, bossowie niżej: kropki etapów i pigułki z nazwą (boss ciemnoczerwony, mini-boss pomarańczowy)', 'Karty przedmiotów: podgląd statystyk, ikona stylu (melee / dystans), ostrzeżenie o niedopasowanej broni'] },
     ],
   },
   {
@@ -455,15 +484,17 @@ export const MECHANICS_TABLE: { label: string; values: Partial<Record<VersionId,
   { label: 'Pionowy ruch', values: { v01: 'wejście o 1 piętro, spadek dowolny', v03: 'wspinaczka po każdej ścianie + skok od ściany', v04: 'brak skoku, front flip z wysokiej krawędzi, płynne wejście we wspinaczkę', v05: 'wspinaczka w stylu Assassin’s Creed, strzałka „wspinaj się”', v10: 'wrogowie też się wspinają (wolniej)' } },
   { label: 'Dash', values: { v01: 'Spacja / Shift', v03: 'Shift (Spacja = skok)', v04: 'znowu Spacja', v10: '+0.2 momentum' } },
   { label: 'Momentum', values: { v10: '0→1 w 3 s ruchu: +30% prędkości, +20% dmg' } },
-  { label: 'Poziomy postaci', values: { v01: 'karty statystyk przy level-upie', v03: 'auto-bronie na lv 5 i 10', v05: 'animacja level-upu, karty od dołu', v07: 'level-up lekko podnosi statystyki bazowe', v08: 'auto-bronie usunięte' } },
+  { label: 'Poziomy postaci', values: { v01: 'karty statystyk przy level-upie', v03: 'auto-bronie na lv 5 i 10', v05: 'animacja level-upu, karty od dołu', v07: 'level-up lekko podnosi statystyki bazowe', v08: 'auto-bronie usunięte', v12: 'więcej poziomów kart, mniejsze skoki; każda wzięta karta ×0.85 szansy' } },
   { label: 'Poziomy broni', values: { v03: '1–5', v05: '1–6 + czary', v06: 'lv 3: 1 z 3 aktywnych, lv 6: 1 z 3 pasywnych' } },
-  { label: 'Ekonomia', values: { v01: 'XP + konto XP na talenty', v03: 'klejnoty (9% szans), elity → skrzynie', v04: 'większy zasięg XP, totemy leczenia', v06: 'skrzynie co 25 s, maks. 4', v07: 'skrzynia bez klejnotów wyszarzona', v08: 'monety (run) + diamenty (globalne), rozbieranie', v09: 'tokeny z pierwszych przejść → tiery broni' } },
+  { label: 'Ekonomia', values: { v01: 'XP + konto XP na talenty', v03: 'klejnoty (9% szans), elity → skrzynie', v04: 'większy zasięg XP, totemy leczenia', v06: 'skrzynie co 25 s, maks. 4', v07: 'skrzynia bez klejnotów wyszarzona', v08: 'monety (run) + diamenty (globalne), rozbieranie', v09: 'tokeny z pierwszych przejść → tiery broni', v11: 'waluty w jednym miejscu + metal', v12: 'punkty talentów z poziomów konta, presety drzewek' } },
   { label: 'Przedmioty', values: { v08: '7 slotów, 4 rzadkości, afiksy, moce legendarne', v09: '10 setów × 6 części, bonusy 2/4/6', v10: 'efekty 4-części + rezonans w biomie' } },
   { label: 'Lifesteal', values: { v07: 'bazowy 0,3%, płaski', v08: 'leczenie maks. 4% max HP/s, dzielone przez skalę głębokości' } },
+  { label: 'Aury', values: { v12: '5 aur za zmaksowane karty (m.in. Aegis, Rune Well)' } },
+  { label: 'Odblokowanie broni', values: { v12: '3 startowe; 4 z drzewek, 4 z wyzwań konta' } },
   { label: 'Kapliczki', values: { v10: '4 s w kręgu 2.2 m → darmowa karta, 1 na etap od 20 s' } },
   { label: 'Platformy', values: { v01: 'desktop: klawiatura + mysz', v10: '+ pad, + dotyk w poziomie' } },
   { label: 'Elity', values: { v03: 'co 45 s, 9× HP', v06: 'co 28 s, 16× HP' } },
-  { label: 'Narzędzia dev', values: { v04: 'J zamrożenie, K Game Master', v05: 'strona showcase', v07: 'strona historii wersji', v10: 'strony /hpticks i /endtitles' } },
+  { label: 'Narzędzia dev', values: { v04: 'J zamrożenie, K Game Master', v05: 'strona showcase', v07: 'strona historii wersji', v10: 'strony /hpticks i /endtitles', v11: 'ekran ładowania' } },
 ];
 
 // ─── Featured screenshots (public/history/shots, local time) ───

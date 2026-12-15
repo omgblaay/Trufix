@@ -22,6 +22,8 @@ export interface TalentFx {
   damagePct: number;
   rerolls: number;
   critChance: number;
+  /** Added to the crit multiplier (0.15 = ×2 → ×2.15). */
+  critDmg: number;
   regen: number;
   lifesteal: number;
   pickupPct: number;
@@ -43,7 +45,7 @@ export interface TalentFx {
 
 export function emptyFx(): TalentFx {
   return {
-    maxHpPct: 0, armor: 0, moveSpeedPct: 0, xpPct: 0, damagePct: 0, rerolls: 0, critChance: 0, regen: 0, lifesteal: 0, pickupPct: 0,
+    maxHpPct: 0, armor: 0, moveSpeedPct: 0, xpPct: 0, damagePct: 0, rerolls: 0, critChance: 0, critDmg: 0, regen: 0, lifesteal: 0, pickupPct: 0,
     wDamagePct: 0, wAttackSpeed: 0, wRangePct: 0, wArcPct: 0, wKnockPct: 0, wPierce: 0, wProjectiles: 0, wExplodePct: 0, wNovaDmgPct: 0,
     falcon: 0,
   };
@@ -120,7 +122,7 @@ export const NODES: NodeDef[] = [
   N('hunt', 'h_falcon', 'Falconer', 1, 'weapon', 0, 2, ['h_swift'], () => 'A falcon spots orbs far beyond your reach, flies to them and sends them to you', (f, r) => { f.falcon += r; }),
   N('hunt', 'h_wings', 'Swift Wings', 2, 'weapon', 0, 3, ['h_falcon'], (r) => `Falcon flies ${r * 30}% faster and spots orbs ${r * 20}% farther`, (f, r) => { f.falcon += r; }),
   N('hunt', 'h_broad', 'Broadheads', 1, 'weapon', 2, 2, ['h_draw'], () => '+1 pierce', (f, r) => { f.wPierce += r; }),
-  N('hunt', 'h_long', 'Long Shot', 2, 'weapon', 1, 3, ['h_eye'], (r) => `+${r * 8}% ranged range`, (f, r) => { f.wRangePct += 0.08 * r; }),
+  N('hunt', 'h_long', 'Deadly Aim', 2, 'any', 1, 3, ['h_eye'], (r) => `+${r * 15}% crit damage`, (f, r) => { f.critDmg += 0.15 * r; }),
   N('hunt', 'h_cap', 'Split Arrow', 1, 'weapon', 2, 4, ['h_broad', 'h_long'], () => '+1 projectile per shot', (f, r) => { f.wProjectiles += r; }),
 
   // ── Arcana (Ember Staff) ──

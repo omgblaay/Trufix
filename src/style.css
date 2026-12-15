@@ -276,11 +276,14 @@ kbd { font: inherit; font-size: 11px; color: var(--ink); padding: 0 5px; border:
 /* Auto margins (not place-items) centre the child but let it scroll from the top when it is taller than the screen. */
 .screen { position: fixed; inset: 0; display: grid; overflow-y: auto; padding: 24px; background: radial-gradient(ellipse 70% 60% at 50% 45%, rgba(0, 0, 0, 0.55), #000 85%); }
 .screen > * { margin: auto; }
-#menu { padding: clamp(14px, 3vh, 32px) clamp(16px, 3vw, 40px); background: linear-gradient(rgba(0, 0, 0, 0.2), rgba(0, 0, 0, 0.85) 38%, #000 70%); }
+#menu { padding: clamp(20px, 5vh, 56px) clamp(24px, 6vw, 112px); background: linear-gradient(rgba(0, 0, 0, 0.2), rgba(0, 0, 0, 0.85) 38%, #000 70%); }
 
-/* Menu: header, two columns (loadout | talents), footer. Sized to fit a ~650px tall laptop viewport. */
-.menu-wrap { width: min(1180px, 100%); display: flex; flex-direction: column; gap: clamp(10px, 2vh, 18px); }
-.menu-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; }
+/* Menu: full screen. Header row (logo | tab buttons | account), tab body fills the rest, footer on Play only. */
+/* Fixed to the screen height (scrolls as a whole only below 560px); panels inside fill what is left and scroll themselves. */
+#menu > .menu-wrap { margin: 0; width: 100%; height: 100%; min-height: 560px; }
+.menu-wrap { display: flex; flex-direction: column; gap: clamp(20px, 4vh, 44px); }
+.menu-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: clamp(16px, 2.5vw, 36px); }
+@media (max-width: 1600px) { .menu-head { grid-template-columns: auto auto; justify-content: space-between; } .menu-head .menu-tabs { grid-column: 1 / -1; grid-row: 2; } }
 h1 { font-size: clamp(34px, min(5vw, 7vh), 64px); line-height: 1; letter-spacing: 0.02em; color: #fff6e0; text-shadow: 0 0 2px #fff, 0 0 24px rgba(255, 207, 90, 0.55); }
 .account { display: flex; align-items: center; gap: 10px; color: var(--gold); padding-bottom: 6px; }
 .account b { font-size: 22px; text-shadow: 0 0 8px rgba(255, 207, 90, 0.6); }
@@ -659,14 +662,16 @@ h2.dead { color: #ffb3aa; text-shadow: 0 0 22px rgba(255, 90, 74, 0.8); }
 #inv-craft:disabled { opacity: 0.45; cursor: not-allowed; }
 
 /* ─── Camp tabs ─────────────────────────────────────────────── */
-.menu-meta { display: flex; align-items: center; gap: 22px; padding-bottom: 6px; }
+.menu-meta { display: flex; align-items: center; gap: 22px; }
 .menu-meta .account { padding-bottom: 0; }
-.menu-tabs { display: flex; gap: 2px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
-.menu-tab { position: relative; display: inline-flex; align-items: center; gap: 8px; padding: 9px 18px 10px; font: 700 14px var(--display); letter-spacing: 0.06em; text-transform: uppercase; color: var(--dim); border-bottom: 2px solid transparent; margin-bottom: -1px; transition: color 0.12s, border-color 0.12s; }
-.menu-tab:hover { color: var(--ink); }
-.menu-tab.sel { color: var(--seam); border-bottom-color: var(--seam); text-shadow: 0 0 8px rgba(255, 207, 90, 0.5); }
+.menu-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.menu-tab { position: relative; display: inline-flex; align-items: center; gap: 10px; padding: 11px 16px; font: 700 16px var(--display); letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink);
+  background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 4px; transition: color 0.12s, border-color 0.12s, background 0.12s; }
+.menu-tab:hover { background: rgba(255, 255, 255, 0.1); border-color: rgba(255, 255, 255, 0.3); }
+.menu-tab.sel { color: var(--seam); background: rgba(255, 207, 90, 0.12); border-color: var(--seam); box-shadow: 0 0 14px -4px rgba(255, 207, 90, 0.6); text-shadow: 0 0 8px rgba(255, 207, 90, 0.5); }
 .tab-badge { min-width: 18px; height: 18px; padding: 0 5px; display: inline-grid; place-items: center; border-radius: 999px; font: 700 11px var(--display); font-style: normal; letter-spacing: 0; color: #1a1204; background: var(--gold); box-shadow: 0 0 8px rgba(255, 207, 90, 0.55); }
-.tab-body { min-height: clamp(0px, calc(100vh - 330px), 560px); }
+.tab-body { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.tab-body > :not(.modal):not(.inv-tip):not(.inv-menu) { flex: 1 1 auto; min-height: 0; }
 .foot-sum { display: flex; flex-direction: column; gap: 2px; }
 .foot-sum b { font: 700 18px var(--display); color: var(--ink); letter-spacing: 0.04em; }
 .foot-sum small { font-size: 12px; color: var(--dim); }
@@ -683,7 +688,10 @@ h2.dead { color: #ffb3aa; text-shadow: 0 0 22px rgba(255, 90, 74, 0.8); }
 @media (max-width: 700px) { .tiers.big { grid-template-columns: repeat(2, 1fr); } }
 
 /* Hero: the backpack sits beside the doll */
-.hero-bag-list { max-height: clamp(220px, calc(100vh - 420px), 520px); overflow-y: auto; padding-right: 4px; }
+.tab-hero .menu-main { grid-template-rows: minmax(0, 1fr); align-items: stretch; }
+.tab-hero .menu-col { min-height: 0; overflow-y: auto; }
+.tab-hero .hero-bag { max-height: none; overflow: hidden; }
+.hero-bag-list { flex: 1 1 0; min-height: 0; overflow-y: auto; padding-right: 4px; }
 .hero-powers { display: flex; flex-direction: column; }
 
 /* Forge */
@@ -702,31 +710,104 @@ h2.dead { color: #ffb3aa; text-shadow: 0 0 22px rgba(255, 90, 74, 0.8); }
 
 /* Talents: two columns now that they have the full width */
 .talents-tab { display: flex; flex-direction: column; gap: 10px; }
-.talents-tab .talents { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 10px; }
-@media (max-width: 900px) { .talents-tab .talents { grid-template-columns: 1fr; } }
+
+/* Locked weapons in the picker */
+.weapon.locked { opacity: 0.55; cursor: not-allowed; }
+.weapon.locked .art { filter: grayscale(0.8); }
+.weapon .lock-hint { font-size: 10px; color: var(--dim); text-align: center; line-height: 1.2; }
+
+/* Unlock nodes: a diamond, so they read as rewards rather than stats */
+.tnode.unlock .tn-ic { border-radius: 6px; transform: rotate(45deg); }
+.tnode.unlock .tn-ic > svg { transform: rotate(-45deg); }
+.tnode.unlock .tn-rank { transform: rotate(-45deg); }
+.tnode.unlock.can:hover .tn-ic { transform: rotate(45deg) scale(1.08); }
+
+/* Weapon unlocks list under the trees */
+.unlocks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 10px; }
+@media (max-width: 900px) { .unlocks { grid-template-columns: 1fr; } }
+.ul-row { display: grid; grid-template-columns: 34px minmax(0, 1fr) 150px; align-items: center; gap: 10px; padding: 6px 10px 6px 8px; border: 1px solid rgba(255, 255, 255, 0.07); border-radius: 5px; background: #0b0d10; }
+.ul-row:not(.open) .t-art { filter: grayscale(0.8); opacity: 0.6; }
+.ul-row.open { border-color: color-mix(in srgb, var(--c) 45%, transparent); }
+.ul-txt b { display: block; font: 700 14px var(--display); color: var(--ink); }
+.ul-row.open .ul-txt b { color: var(--c); }
+.ul-txt small { display: block; font-size: 11px; color: var(--dim); }
+.ul-prog { display: flex; flex-direction: column; gap: 3px; align-items: flex-end; }
+.ul-bar { width: 100%; height: 5px; border-radius: 3px; background: rgba(255, 255, 255, 0.07); overflow: hidden; }
+.ul-bar i { display: block; height: 100%; background: var(--c); }
+.ul-num { font-size: 10px; color: var(--dim); }
+
+/* Presets: three small tabs beside the title */
+.spec-tabs { display: flex; gap: 6px; }
+.spec-tab { display: flex; flex-direction: column; align-items: flex-start; padding: 3px 10px; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 4px; background: #0b0d10; color: var(--dim); font: 600 13px var(--display); line-height: 1.15; }
+.spec-tab small { font: 500 10px var(--font); letter-spacing: 0.04em; }
+.spec-tab:hover { color: var(--ink); border-color: rgba(255, 207, 90, 0.35); }
+.spec-tab.sel { color: var(--gold); border-color: var(--gold); box-shadow: 0 0 12px -4px rgba(255, 207, 90, 0.6); }
+
+/* Trees: three node graphs side by side. Nodes sit on a 3-column grid, edges are one SVG behind them. */
+.trees { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 900px) { .trees { grid-template-columns: 1fr; } }
+.tree { display: flex; flex-direction: column; gap: 8px; padding: 10px 10px 14px; border: 1px solid rgba(255, 255, 255, 0.07); border-radius: 6px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--c) 8%, #0b0d10), #0b0d10 40%); }
+.tree-head { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; align-items: center; gap: 10px; }
+.tree-head b { display: block; font: 700 17px var(--display); color: var(--c); letter-spacing: 0.04em; }
+.tree-head small { display: block; font-size: 11px; color: var(--dim); }
+.tree-weapons { display: flex; gap: 4px; margin-top: 4px; }
+.tree-weapons i { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 4px; border: 1px solid rgba(255, 255, 255, 0.07); opacity: 0.75; }
+.tree-weapons i.starter { border-color: color-mix(in srgb, var(--c) 60%, transparent); opacity: 1; }
+.tree-pts { font: 700 18px var(--display); color: var(--c); min-width: 28px; text-align: center; padding: 2px 6px; border: 1px solid color-mix(in srgb, var(--c) 40%, transparent); border-radius: 4px; }
+.tree-grid { position: relative; height: calc(var(--rows) * clamp(64px, 11vh, 86px)); }
+.tree-edges { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.tree-edges line { stroke: rgba(255, 255, 255, 0.08); stroke-width: 3; vector-effect: non-scaling-stroke; }
+.tree-edges line.open { stroke: color-mix(in srgb, var(--c) 35%, transparent); stroke-dasharray: 4 4; }
+.tree-edges line.lit { stroke: var(--c); filter: drop-shadow(0 0 4px var(--c)); }
+
+.tnode { position: absolute; left: calc((var(--x) + 0.5) / 3 * 100%); top: calc((var(--y) + 0.5) / var(--rows) * 100%); transform: translate(-50%, -50%);
+  display: flex; flex-direction: column; align-items: center; gap: 3px; width: 33%; cursor: default; background: none; }
+.tn-ic { position: relative; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: #0b0d10;
+  border: 2px solid rgba(255, 255, 255, 0.1); transition: border-color 0.12s, box-shadow 0.12s, transform 0.12s; }
+.tnode.sc-weapon .tn-ic { border-radius: 9px; }
+.tn-rank { position: absolute; bottom: -7px; right: -9px; font: 700 10px var(--font); font-style: normal; padding: 0 4px; border-radius: 6px; background: #14171c; color: var(--dim); border: 1px solid rgba(255, 255, 255, 0.1); }
+.tn-name { font: 600 12px var(--display); color: var(--dim); text-align: center; line-height: 1.1; }
+.tnode.locked .tn-ic { border-color: rgba(255, 255, 255, 0.06); }
+.tnode.locked .tn-ic svg, .tnode.locked .tn-name { opacity: 0.45; }
+.tnode.open .tn-ic { border-color: color-mix(in srgb, var(--c) 35%, transparent); }
+.tnode.owned .tn-ic, .tnode.max .tn-ic { border-color: var(--c); box-shadow: 0 0 14px -3px var(--c); }
+.tnode.owned .tn-name, .tnode.max .tn-name { color: var(--ink); }
+.tnode.owned .tn-rank, .tnode.max .tn-rank { color: #0b0d10; background: var(--c); }
+.tnode.can { cursor: pointer; }
+.tnode.can .tn-ic { border-color: var(--gold); }
+.tnode.can:hover .tn-ic { transform: scale(1.08); box-shadow: 0 0 16px -2px rgba(255, 207, 90, 0.7); }
+.tnode.undo { cursor: pointer; }
+.tn-tip { position: absolute; z-index: 5; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); width: 200px; padding: 7px 9px; border-radius: 4px;
+  background: #101318; border: 1px solid color-mix(in srgb, var(--c) 50%, transparent); font: 500 12px var(--font); color: var(--ink); text-align: left; line-height: 1.35;
+  opacity: 0; pointer-events: none; transition: opacity 0.1s; }
+.tn-tip b { font: 700 14px var(--display); color: var(--c); }
+.tn-tip em { color: var(--dim); font-style: normal; }
+.tn-tip small { display: block; margin-top: 3px; font-size: 10px; color: var(--dim); text-transform: uppercase; letter-spacing: 0.06em; }
+.tnode:hover .tn-tip, .tnode:focus-visible .tn-tip { opacity: 1; }
 .forge-tab .ghost-sm { padding: 6px 12px; border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 3px; color: var(--ink); font: 600 13px var(--display); background: rgba(255, 255, 255, 0.03); }
 .forge-tab .ghost-sm:hover:not(:disabled) { border-color: var(--seam); background: rgba(255, 207, 90, 0.08); }
 .forge-tab .ghost-sm:disabled { opacity: 0.4; cursor: not-allowed; }
 
 /* Play: level list (left) + selected level (right) */
 .inv-wallet .tmp { color: var(--gold); }
-.play-tab { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 18px; align-items: start; max-width: none; }
+.play-tab { display: grid; grid-template-columns: clamp(330px, 25vw, 400px) minmax(0, 1fr) clamp(240px, 20vw, 360px); grid-template-rows: minmax(0, 1fr); gap: 18px; align-items: stretch; max-width: none; }
 @media (max-width: 800px) { .play-tab { grid-template-columns: 1fr; } }
-.lvl-list { display: flex; flex-direction: column; gap: 3px; max-height: clamp(260px, calc(100vh - 330px), 620px); overflow-y: auto; padding-right: 4px; }
-.lvl { display: grid; grid-template-columns: 26px auto minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 7px 10px; text-align: left; border-radius: 3px; border: 1px solid rgba(255, 255, 255, 0.06); background: rgba(255, 255, 255, 0.025); color: var(--ink); }
-.lvl-no { font: 700 15px var(--display); color: var(--dim); text-align: center; }
-.lvl-txt { display: flex; flex-direction: column; min-width: 0; }
-.lvl-txt b { font: 600 15px/1.15 var(--display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.lvl-txt small { font-size: 11px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.lvl-pips { display: flex; gap: 2px; font-size: 12px; }
-.lvl-pips i { width: 7px; height: 7px; border-radius: 1px; background: rgba(255, 255, 255, 0.1); }
+.lvl-list { display: flex; flex-direction: column; gap: 5px; min-height: 0; overflow-y: auto; padding-right: 4px; }
+.lvl { display: grid; grid-template-columns: 28px auto minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 10px 12px; text-align: left; border-radius: 3px; border: 1px solid rgba(255, 255, 255, 0.06); background: rgba(255, 255, 255, 0.025); color: var(--ink); }
+.lvl-no { font: 700 18px var(--display); color: var(--dim); text-align: center; }
+.lvl-txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.lvl-txt b { font: 600 18px/1.15 var(--display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lvl-txt small { font-size: 13px; line-height: 1.3; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lvl-pips { display: flex; gap: 3px; font-size: 14px; }
+.lvl-pips i { width: 9px; height: 9px; border-radius: 1px; background: rgba(255, 255, 255, 0.1); }
 .lvl-pips i.on { background: var(--gold); box-shadow: 0 0 4px rgba(255, 207, 90, 0.6); }
 .lvl:hover:not([aria-disabled="true"]) { background: rgba(255, 255, 255, 0.07); }
 .lvl.sel { border-color: var(--seam); background: rgba(255, 207, 90, 0.07); box-shadow: inset 3px 0 0 var(--seam); }
 .lvl.sel .lvl-no { color: var(--seam); }
-.lvl[aria-disabled="true"] { opacity: 0.4; cursor: not-allowed; }
+.lvl[aria-disabled="true"] { opacity: 0.55; cursor: not-allowed; }
 
-.lvl-detail { display: flex; flex-direction: column; gap: 18px; min-width: 0; padding: 16px 18px; border-radius: 4px; border: 1px solid rgba(255, 255, 255, 0.07); background: rgba(255, 255, 255, 0.02); }
+.lvl-detail { display: flex; flex-direction: column; gap: 18px; min-width: 0; min-height: 0; overflow-y: auto; padding: 16px 18px; border-radius: 4px; border: 1px solid rgba(255, 255, 255, 0.07); background: rgba(255, 255, 255, 0.02); }
 .lvl-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
 .lvl-name { margin: 0; display: flex; flex-direction: column; font: 700 30px/1.05 var(--display); color: var(--ink); }
 .lvl-name small { font-size: 11px; letter-spacing: 0.07em; text-transform: uppercase; color: var(--dim); margin-bottom: 4px; }
@@ -745,7 +826,7 @@ h2.dead { color: #ffb3aa; text-shadow: 0 0 22px rgba(255, 90, 74, 0.8); }
 .set-card b { font: 700 18px/1.15 var(--display); color: #cfeecb; }
 .set-card small { font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--dim); }
 
-.stage-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+.stage-list { list-style: none; margin: auto 0 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
 .stage-list li { display: flex; flex-direction: column; gap: 1px; padding: 6px 8px; border-radius: 3px; background: rgba(255, 255, 255, 0.03); font-size: 12px; color: var(--dim); }
 .stage-list li b { font: 700 12px var(--display); color: var(--ink); }
 .stage-list li .boss { color: #ff8a7a; }
@@ -778,7 +859,7 @@ h2.won { color: var(--gold); text-shadow: 0 0 18px rgba(255, 207, 90, 0.5); }
 .set-card.owned .set-own { color: #5ee08a; }
 
 /* Sets tab */
-.sets-tab { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; max-height: clamp(300px, calc(100vh - 300px), 640px); overflow-y: auto; padding-right: 4px; }
+.sets-tab { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; gap: 10px; overflow-y: auto; padding-right: 4px; }
 @media (max-width: 900px) { .sets-tab { grid-template-columns: 1fr; } }
 .set-panel { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; border-radius: 5px; border: 1px solid rgba(255, 255, 255, 0.07); background: rgba(255, 255, 255, 0.02); }
 .set-panel.active { border-color: rgba(94, 224, 138, 0.35); }
@@ -1077,3 +1158,96 @@ h1.logo::after {
 .toast.bump .t-title { animation: toast-bump 0.3s ease-out; }
 @keyframes toast-bump { from { transform: scale(1.18); filter: brightness(1.8); } }
 @media (prefers-reduced-motion: reduce) { .toast, .toast::after, .toast .t-title::after { animation: none; } .toast::after { display: none; } }
+
+/* ── Camp menu type scale. The menu is a full-screen, read-at-leisure surface, so it reads larger than the
+   in-run HUD and inventory, which share many of these classes. Everything is scoped to #menu so the
+   run's overlays keep their compact sizes. Roughly: 10–11px labels → 12–13, 12–13px body → 14–15. ── */
+#menu h2.section { font-size: 16px; }
+#menu .tip, #menu .keys { font-size: 14px; }
+#menu .points { font-size: 16px; }
+
+/* Play */
+#menu .lvl-name { font-size: clamp(26px, 2.4vw, 34px); }
+#menu .lvl-name small { font-size: 13px; }
+#menu .diff-btn small { font-size: 12px; }
+#menu .diff-btn b { font-size: 22px; }
+#menu .diff-btn span { font-size: 14px; }
+#menu .set-line h4 { font-size: 14px; }
+#menu .set-card b { font-size: 20px; }
+#menu .set-card small { font-size: 13px; }
+#menu .set-stats { font-size: 14px; }
+#menu .set-own { font-size: 13px; }
+#menu .lvl-foes { font-size: 15px; }
+#menu .stage-list li { font-size: 14px; padding: 8px 10px; }
+#menu .stage-list li b { font-size: 15px; }
+#menu .foot-sum b { font-size: 20px; }
+#menu .foot-sum small { font-size: 14px; }
+
+/* Hero: worn gear around the model, weapon, stats, backpack */
+#menu .doll-slot { gap: 10px; padding: 9px 11px; }
+#menu .doll-ic { width: 42px; height: 42px; }
+#menu .doll-txt { gap: 2px; }
+#menu .doll-txt small { font-size: 12px; }
+#menu .doll-txt b { font-size: 16px; }
+#menu .weapon-slot { width: min(100%, 440px); padding: 8px 12px; }
+#menu .t-learn { font-size: 13px; }
+#menu .blurb { font-size: 16px; }
+#menu .stat span { font-size: 13px; }
+#menu .stat b { font-size: 20px; }
+#menu .inv-power { font-size: 14px; }
+#menu .inv-group { font-size: 12px; }
+#menu .inv-pack .inv-cell b { font-size: 17px; }
+#menu .inv-pack .inv-cell small { font-size: 13px; }
+#menu .inv-pack .inv-bag { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+
+/* Item tooltip (hover in the backpack and on worn gear) */
+#menu .inv-tip { width: 300px; font-size: 15px; }
+#menu .inv-tip .tip-name { font-size: 19px; }
+#menu .inv-tip small, #menu .inv-tip .tip-kind { font-size: 13px; }
+#menu .inv-tip h4 { font-size: 13px; }
+
+/* Sets */
+#menu .set-panel h3 { font-size: 21px; }
+#menu .set-panel header small { font-size: 13px; }
+#menu .set-piece b { font-size: 15px; }
+#menu .set-piece small { font-size: 12px; }
+#menu .set-bonuses, #menu .set-bonuses li b { font-size: 14px; }
+
+/* Forge */
+#menu .forge-txt b { font-size: 17px; }
+#menu .forge-txt small { font-size: 13px; }
+#menu .forge-lines { font-size: 14px; }
+#menu .forge-tab .ghost-sm { font-size: 15px; }
+#menu .forge-tab .ghost-sm small { font-size: 12px; }
+
+/* Talents */
+#menu .spec-tab { font-size: 15px; }
+#menu .spec-tab small { font-size: 12px; }
+#menu .tree-head b { font-size: 19px; }
+#menu .tree-head small { font-size: 13px; }
+#menu .tn-name { font-size: 14px; }
+#menu .tn-tip { font-size: 14px; }
+#menu .tn-tip b { font-size: 16px; }
+#menu .tn-tip small { font-size: 12px; }
+
+/* Play: the hero (same outlined 3D preview as the Hero tab) in its own column beside the level. */
+.play-hero { display: flex; flex-direction: column; gap: 12px; min-height: 0; padding: 14px; border-radius: 4px; border: 1px solid rgba(255, 255, 255, 0.07);
+  background: radial-gradient(ellipse 65% 50% at 50% 40%, color-mix(in srgb, var(--c) 30%, #3a4150), transparent 75%), rgba(255, 255, 255, 0.03); }
+.play-hero .hero-view { flex: 1 1 auto; min-height: 220px; height: auto; }
+.play-hero-txt { display: flex; flex-direction: column; align-items: center; gap: 3px; text-align: center; }
+.play-hero-txt small { font-size: 12px; letter-spacing: 0.07em; text-transform: uppercase; color: var(--dim); }
+.play-hero-txt b { font: 700 19px/1.15 var(--display); color: var(--ink); }
+.play-hero-txt span { font-size: 14px; color: var(--dim); }
+.play-hero-txt em { font-style: normal; color: var(--gold); }
+.play-hero-txt em.low { color: var(--ember); }
+.play-hero-gear { align-self: center; font-size: 15px; padding: 8px 14px; border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 4px; }
+.play-hero-gear:hover { color: var(--ink); border-color: rgba(255, 255, 255, 0.3); }
+/* Too narrow for three columns: the hero sits under the level list, beside the detail. */
+@media (max-width: 1250px) {
+  .play-tab { grid-template-columns: clamp(300px, 30vw, 360px) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+  .play-tab .lvl-detail { grid-row: 1 / 3; grid-column: 2; }
+  .play-hero { flex-direction: row; align-items: center; padding: 8px 12px; }
+  .play-hero .hero-view { flex: 0 0 110px; min-height: 130px; height: 130px; }
+  .play-hero-txt { align-items: flex-start; text-align: left; flex: 1; }
+  .play-hero-gear { display: none; }
+}

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { hpTickScale, WORLD_MIN_MINOR_GAP_RPX } from './hpTicks';
+import { stencilMark } from './outline';
 
 const bgGeo = new THREE.PlaneGeometry(1, 1);
 // depthTest off: bars stay readable even when the unit stands behind a wall.
@@ -11,6 +12,9 @@ const trailMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: tru
 // HP tick marks (minor/major, see hpTicks.ts) drawn on the bar geometry so they follow the bar in world space.
 const tick10Mat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.4, depthTest: false, depthWrite: false });
 const tick100Mat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.6, depthTest: false, depthWrite: false });
+// Bars don't touch depth, so the outline and ghost passes (drawn later) would paint over them.
+// Marking stencil 1 makes both skip the bar's pixels.
+for (const m of [bgMat, fillMat, trailMat, tick10Mat, tick100Mat]) stencilMark(m);
 const tickGeos = new Map<string, THREE.BufferGeometry>();
 
 /** A bar fill colour: one colour, or a top → bottom gradient. */

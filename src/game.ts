@@ -27,7 +27,11 @@ import { Shrine, SHRINE_RADIUS, SHRINE_CURSE, SHRINE_FIRST, SHRINES_PER_STAGE, S
 import { Totem, totemHeal, TOTEM_INTERVAL, TOTEM_FIRST, TOTEM_MAX, TOTEM_REACH, TOTEM_COLOR } from './totems';
 import { Radar, type RadarBlip } from './radar';
 import { GHOST_LAYER } from './enemies';
-import { loadMeta, saveMeta, accountLevel, talentPoints, TALENTS, type Meta, type TalentId } from './meta';
+import { OutlinePass } from './outline';
+import { loadMeta, saveMeta, accountLevel, talentPoints, activeSpec, type Meta } from './meta';
+import { Falcon } from './falcon';
+import { CHALLENGES, FEAT_FLAWLESS_RANGED, challengeDone, unlockedWeapons, unlockHint } from './challenges';
+import { treeOf, talentFx, canLearn, canUnlearn, NODE_BY_ID, SPEC_COUNT } from './talents';
 
 const CHEST_GHOST_LAYER = 2;
 /** Chests the player can't afford yet: same see-through pass, but grey. */
@@ -245,6 +249,8 @@ export class Game implements GmHost {
   /** Heavy-weapon blows waiting for the swing animation to reach the target. */
   private pendingHits: { t: number; w: WeaponDef }[] = [];
   private pickups: Pickup[] = [];
+  /** Falconer talent pet; null without the talent. */
+  private falcon: Falcon | null = null;
   private state: State = 'menu';
   /** State to return to when the exit confirmation is dismissed. */
   private exitFrom: State = 'playing';
@@ -307,6 +313,7 @@ export class Game implements GmHost {
     depthFunc: THREE.GreaterDepth, depthWrite: false,
     stencilWrite: true, stencilRef: 1, stencilFunc: THREE.GreaterStencilFunc, stencilZPass: THREE.ReplaceStencilOp,
   });
+  private readonly outline = new OutlinePass();
   readonly auras = new Auras();
   /** Blinking up-arrows on a wall the hero is walking toward: it can be climbed. */
   private readonly climbHint = new ClimbHint();
@@ -355,6 +362,10 @@ export class Game implements GmHost {
   private pendingLevelUps = 0;
   private offer: CardDef[] = [];
   private run = { kills: 0, xp: 0, time: 0, stagesCleared: 0, curses: 0 };
+  /** Challenges already finished, so a finish is announced once (challenges.ts). */
+  private doneChallenges = new Set(CHALLENGES.filter((c) => challengeDone(c, this.meta.records)).map((c) => c.weapon));
+  /** Took a hit since this stage began (the flawless-stage feat). */
+  private stageHit = false;
   private menuT = 0;
   private deadT = 0;
   private last = performance.now();
@@ -438,6 +449,7 @@ export class Game implements GmHost {
     this.layoutChestLabels();
     this.layoutLootLabels();
     this.renderer.render(this.scene, this.camera);
+    this.outline.render(this.renderer, this.scene, this.camera);
     if (this.enemies.length || this.chests.length) this.renderGhosts();
     this.input.endFrame();
     requestAnimationFrame(this.frame);
@@ -491,6 +503,7 @@ export class Game implements GmHost {
         this.updatePendingHits(sdt);
         this.updateProjectiles(sdt);
         this.updatePickups(sdt);
+        this.falcon?.update(sdt, this.player.pos, this.player.y, this.pickups);
         this.updateGroundItems(sdt);
         this.auras.update(sdt, this);
         this.spells.update(sdt);
@@ -685,13 +698,15 @@ export class Game implements GmHost {
     this.ui.showMenu(
       this.meta,
       {
-        weapon: cp.weapon.id, gear: st.gear, bag, stats: cp.stats, power: cp.weaponPower, player: cp,
+        weapon: cp.weapon.id, gear: st.gear, bag, stats: cp.stats, power: cp.weaponPower, player: cp, weaponLock: (w) => this.weaponLock(w), records: this.meta.records,
         levels: this.meta.levels, levelId: this.levelId, difficulty: this.difficulty, tempers: this.meta.tempers, gearPower: gearPower(cp.gear),
       },
       {
-        start: () => this.startRun(loadoutWeapon(st, this.weaponId)),
+        start: () => this.startRun(this.runWeapon()),
         talent: (id) => this.spendTalent(id),
-        reset: () => { for (const t of TALENTS) this.meta.talents[t.id] = 0; saveMeta(this.meta); this.showMenu(); },
+        unlearn: (id) => this.unlearnTalent(id),
+        pickSpec: (i) => { if (i >= 0 && i < SPEC_COUNT) { this.meta.activeSpec = i; saveMeta(this.meta); this.showMenu(); } },
+        reset: () => { activeSpec(this.meta).nodes = {}; saveMeta(this.meta); this.showMenu(); },
         pickWeapon: (w) => this.pickBasicWeapon(w),
         pickLevel: (id) => {
           if (!levelOpen(this.meta.levels, id)) return;
@@ -747,7 +762,8 @@ export class Game implements GmHost {
    * the exact stats a run would start with. Never added to the scene.
    */
   private campPlayer(): Player {
-    const p = new Player(loadoutWeapon(this.stash, this.weaponId), this.meta.talents);
+    const w = this.runWeapon();
+    const p = new Player(w, this.fxFor(w));
     p.bag = this.stash.backpack;
     p.loadGear(this.stash.gear);
     return p;
@@ -755,6 +771,7 @@ export class Game implements GmHost {
 
   /** Grid pick: a basic weapon of that kind. A loadout weapon of another kind goes back to the backpack. */
   private pickBasicWeapon(w: WeaponId): void {
+    if (!this.isUnlocked(w)) return;
     const cur = this.stash.gear.weapon;
     if (cur && cur.weapon !== w) {
       if (this.stash.backpack.length >= BAG_SIZE) return; // nowhere to put it
@@ -791,7 +808,7 @@ export class Game implements GmHost {
   private equipFromBag(i: number): void {
     const st = this.stash, bag = st.backpack;
     const it = bag[i];
-    if (!it) return;
+    if (!it || (it.weapon && !this.isUnlocked(it.weapon))) return;
     bag.splice(i, 1);
     const old = st.gear[it.slot];
     st.gear[it.slot] = it;
@@ -810,19 +827,81 @@ export class Game implements GmHost {
     saveStash(this.stash);
   }
 
-  private spendTalent(id: TalentId): void {
-    const def = TALENTS.find((t) => t.id === id)!;
-    if (talentPoints(this.meta) <= 0 || this.meta.talents[id] >= def.max) return;
-    this.meta.talents[id]++;
+  private spendTalent(id: string): void {
+    const spec = activeSpec(this.meta), def = NODE_BY_ID[id];
+    if (!def || !canLearn(spec, def, talentPoints(this.meta))) return;
+    spec.nodes[id] = (spec.nodes[id] ?? 0) + 1;
     saveMeta(this.meta);
     this.showMenu();
+  }
+
+  private unlearnTalent(id: string): void {
+    const spec = activeSpec(this.meta), def = NODE_BY_ID[id];
+    if (!def || !canUnlearn(spec, def)) return;
+    spec.nodes[id]--;
+    if (spec.nodes[id] <= 0) delete spec.nodes[id];
+    saveMeta(this.meta);
+    this.showMenu();
+  }
+
+  isUnlocked(w: WeaponId): boolean {
+    return unlockedWeapons(this.meta).has(w);
+  }
+
+  /** Null when `w` can be used, else how to unlock it (menu labels). */
+  weaponLock(w: WeaponId): string | null {
+    return this.isUnlocked(w) ? null : unlockHint(w);
+  }
+
+  /**
+   * The weapon a run starts with. A worn weapon that is locked (e.g. its unlock node is not in
+   * this preset) goes back to the backpack if there is room; either way the run falls back to
+   * an unlocked basic weapon.
+   */
+  private runWeapon(): WeaponId {
+    const st = this.stash, worn = st.gear.weapon;
+    if (worn?.weapon && !this.isUnlocked(worn.weapon) && st.backpack.length < BAG_SIZE) {
+      st.backpack.push(worn);
+      st.gear.weapon = null;
+      saveStash(st);
+    }
+    const w = loadoutWeapon(st, this.weaponId);
+    if (this.isUnlocked(w)) return w;
+    if (!this.isUnlocked(this.weaponId)) this.weaponId = 'sword';
+    return this.weaponId;
+  }
+
+  /** Announces and saves any challenge that has just been finished. */
+  private checkChallenges(): void {
+    for (const c of CHALLENGES) {
+      if (this.doneChallenges.has(c.weapon) || !challengeDone(c, this.meta.records)) continue;
+      this.doneChallenges.add(c.weapon);
+      saveMeta(this.meta);
+      this.ui.toastUnlock(c.weapon, c.desc);
+    }
+  }
+
+  /** Puts the Falconer pet next to the hero if this run's talents have it (and drops an old one). */
+  private spawnFalcon(): void {
+    this.falcon?.dispose();
+    this.falcon = null;
+    const rank = this.player.talents.falcon;
+    if (rank <= 0) return;
+    this.falcon = new Falcon(rank, this.player.pos.x, this.player.y, this.player.pos.z);
+    this.scene.add(this.falcon.mesh);
+  }
+
+  /** The active preset's talents, summed for a run with `weapon`. */
+  private fxFor(weapon: WeaponId) {
+    return talentFx(activeSpec(this.meta), weapon);
   }
 
   private startRun(weaponId: WeaponId): void {
     this.weaponId = weaponId;
     this.clearEntities();
     if (this.player) this.scene.remove(this.player.mesh, this.player.silhouette, this.player.orbit);
-    this.player = new Player(weaponId, this.meta.talents);
+    this.player = new Player(weaponId, this.fxFor(weaponId));
+    this.spawnFalcon();
     if (!this.lab) {
       this.player.bag = this.stash.backpack;
       this.player.loadGear(this.stash.gear);
@@ -857,6 +936,7 @@ export class Game implements GmHost {
 
   private startStage(): void {
     this.clearEntities();
+    this.stageHit = false;
     const prev = this.world;
     if (prev) this.scene.remove(prev.group);
     const s = this.stageIndex, lvl = this.level;
@@ -1046,7 +1126,7 @@ export class Game implements GmHost {
     this.state = 'dead';
     this.deadT = 0;
     const p = this.player;
-    if (!won) this.fx.burst(v1.set(p.pos.x, p.y + 0.6, p.pos.z), 0xf4f4f6, 30, 5, 0.9);
+    if (!won) this.fx.burst(v1.set(p.pos.x, p.y + 0.6, p.pos.z), 0xffd21a, 30, 5, 0.9);
     // The winner stays standing in the frozen scene; a death leaves only the burst.
     p.mesh.visible = won;
     p.silhouette.visible = false;
@@ -1376,7 +1456,7 @@ export class Game implements GmHost {
         this.spawnProjectile(
           sx, sy, sz, dx, dz,
           w.projSpeed * sm.speed, dmg, true, p.pierceOf(w) + sm.pierce, range, w.color, kb,
-          geo, w.id === 'fireball' ? 0.24 : 0.15, (w.explode ?? 0) * sm.explodeMult + sm.explode, heft, WEAPON_TRAIL[w.id] ?? BOLT_TRAIL,
+          geo, w.id === 'fireball' ? 0.24 : 0.15, (w.explode ?? 0) * sm.explodeMult * (w === p.weapon ? p.mods.explodeMult : 1) + sm.explode, heft, WEAPON_TRAIL[w.id] ?? BOLT_TRAIL,
           p.y + PROJ_Y, { src: w, scale: sm.scale },
         );
       }
@@ -1568,6 +1648,7 @@ export class Game implements GmHost {
     if (!byPlayer) return;
 
     this.run.kills++;
+    if (!this.lab) { this.meta.records.kills[treeOf(this.player.weapon.id).id]++; this.checkChallenges(); }
     // Crowds are ~5x larger than the original tuning, so regular kills give less XP to keep level-ups from flooding.
     const xp = e.def.xp * this.xpScale * (e.def.boss ? 1 : CROWD_XP_FACTOR) * (e.elite ? 10 : 1);
     if (e.def.boss) {
@@ -1618,6 +1699,7 @@ export class Game implements GmHost {
     }
     const armor = p.stats.armor + (hasDuo(p, 'jugg') ? 8 * this.momentum.value : 0);
     const dmg = Math.max(1, amount * armorTaken(armor, amount));
+    this.stageHit = true;
     this.momentum.hurt(p);
     p.hp -= dmg;
     // Short on purpose: a long window throws away every other hit, so standing in a crowd stayed safe.
@@ -1882,6 +1964,9 @@ export class Game implements GmHost {
    */
   private clearLevel(): void {
     const id = this.levelId, d = this.difficulty;
+    // Before the repeat-clear early return: the clear challenge counts repeat clears too.
+    const rc = this.meta.records.clears, fam = treeOf(this.player.weapon.id).id;
+    if (id > rc[fam]) { rc[fam] = id; saveMeta(this.meta); this.checkChallenges(); }
     const prev = this.meta.levels[id] ?? 0;
     if (d <= prev) { this.clearNote = null; return; }
     this.meta.levels[id] = d;
@@ -1926,6 +2011,11 @@ export class Game implements GmHost {
       return;
     }
     this.run.stagesCleared++;
+    if (!this.lab && !this.stageHit && treeOf(this.player.weapon.id).id === 'hunt' && !this.meta.records.feats.includes(FEAT_FLAWLESS_RANGED)) {
+      this.meta.records.feats.push(FEAT_FLAWLESS_RANGED);
+      saveMeta(this.meta);
+      this.checkChallenges();
+    }
     this.ui.setBoss(null, 0);
     // Boss-kill cinematic: brief freeze + slow-mo window, slight zoom-in (camera reads bossSlowmoT).
     this.hitstop = Math.max(this.hitstop, 0.06);
@@ -2218,7 +2308,7 @@ export class Game implements GmHost {
         if (pk.kind === 'xp') this.ui.flyPickup('xp', sx, sy, pk.value * this.xpMul()); // what gainXp actually adds
         else for (let i = 0; i < pk.value; i++) this.ui.flyPickup(pk.kind, sx, sy, 1);
       }
-      if (pk.kind === 'xp') this.gainXp(pk.value);
+      if (pk.kind === 'xp') { this.gainXp(pk.value); if (!this.lab) { this.meta.records.orbs++; this.checkChallenges(); } }
       else if (pk.kind === 'coin') this.coins += pk.value;
       else this.addCurrency({ metal: 0, diamonds: pk.value });
     }
@@ -2949,9 +3039,10 @@ export class Game implements GmHost {
     this.scene.remove(old.mesh, old.silhouette, old.orbit);
     this.pendingHits = [];
     this.weaponId = id;
-    const p = (this.player = new Player(id, this.meta.talents));
+    const p = (this.player = new Player(id, this.fxFor(id)));
     p.pos.copy(old.pos);
     p.y = old.y;
+    this.spawnFalcon();
     p.aim.copy(old.aim);
     p.weaponLevels.set(id, level);
     this.addPlayerMesh();

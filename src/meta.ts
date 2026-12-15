@@ -1,29 +1,15 @@
 /** Account-level progression that persists between runs (localStorage). */
 
-export type TalentId = 'vitality' | 'might' | 'swiftness' | 'resilience' | 'scholar' | 'fortune';
-export type TalentRanks = Record<TalentId, number>;
-
-export interface TalentDef {
-  id: TalentId;
-  name: string;
-  max: number;
-  /** One plain sentence on what the talent does, shown on its menu card. */
-  about: string;
-  desc: (rank: number) => string;
-}
-
-export const TALENTS: TalentDef[] = [
-  { id: 'vitality', name: 'Vitality', max: 5, about: 'Start every run with a bigger health pool.', desc: (r) => `+${r * 5}% max HP` },
-  { id: 'might', name: 'Might', max: 5, about: 'Every hit from every weapon lands harder.', desc: (r) => `+${r * 4}% damage` },
-  { id: 'swiftness', name: 'Swiftness', max: 5, about: 'Run faster to kite foes and dodge attacks.', desc: (r) => `+${r * 3}% move speed` },
-  { id: 'resilience', name: 'Resilience', max: 5, about: 'Armor shaves damage off every hit you take.', desc: (r) => `+${r * 2} armor` },
-  { id: 'scholar', name: 'Scholar', max: 5, about: 'Level up sooner and see more upgrade cards.', desc: (r) => `+${r * 6}% XP gain` },
-  { id: 'fortune', name: 'Fortune', max: 3, about: 'Reroll a level-up offer you don\'t like.', desc: (r) => `${r} card reroll${r === 1 ? '' : 's'} per run` },
-];
+import { defaultRecords, type Records } from './challenges';
+import { defaultSpecs, spentIn, SPEC_COUNT, NODE_BY_ID, type Spec } from './talents';
 
 export interface Meta {
   accountXp: number;
-  talents: TalentRanks;
+  /** Talent presets (talents.ts). Each one has the whole point pool. */
+  specs: Spec[];
+  activeSpec: number;
+  /** Challenge counters (challenges.ts). */
+  records: Records;
   bestDepth: number;
   runs: number;
   /** Highest difficulty cleared per level id (levels.ts). Clearing Easy on a level opens the next level. */
@@ -42,7 +28,9 @@ const OLD_KEY = 'hacknslash.meta.v1';
 function defaults(): Meta {
   return {
     accountXp: 0,
-    talents: { vitality: 0, might: 0, swiftness: 0, resilience: 0, scholar: 0, fortune: 0 },
+    specs: defaultSpecs(),
+    activeSpec: 0,
+    records: defaultRecords(),
     bestDepth: 0,
     runs: 0,
     levels: {},
@@ -60,12 +48,37 @@ export function loadMeta(): Meta {
     const m = JSON.parse(raw) as Partial<Meta> & { tier?: number };
     // Old saves had one global tier ladder instead of levels. Each tier above Novice meant a Colossus
     // kill on the tier below, so carry it over as level 1 cleared that far (no tempers: those are new).
-    const { tier, ...rest } = m;
+    // The flat talents (pre-trees) are dropped: their points come back, since the pool is counted from account level.
+    const { tier, talents: _oldTalents, ...rest } = m as typeof m & { talents?: unknown };
     const levels = m.levels ?? (tier && tier > 1 ? { 1: Math.min(5, tier - 1) } : {});
-    return { ...d, ...rest, levels, talents: { ...d.talents, ...(m.talents ?? {}) } };
+    const specs = defaultSpecs().map((def, i) => {
+      const s = m.specs?.[i];
+      if (!s) return def;
+      // Forget nodes that no longer exist.
+      const nodes = Object.fromEntries(Object.entries(s.nodes ?? {}).filter(([id, r]) => NODE_BY_ID[id] && r > 0).map(([id, r]) => [id, Math.min(r, NODE_BY_ID[id].max)]));
+      return { name: s.name || def.name, nodes };
+    });
+    const activeSpec = Math.min(SPEC_COUNT - 1, Math.max(0, m.activeSpec ?? 0));
+    const r = m.records;
+    const records: Records = r
+      ? { ...d.records, ...r, kills: { ...d.records.kills, ...r.kills }, clears: { ...d.records.clears, ...r.clears }, feats: [...(r.feats ?? [])] }
+      : seedRecords(levels);
+    return { ...d, ...rest, levels, specs, activeSpec, records };
   } catch {
     return d;
   }
+}
+
+/**
+ * One-time migration for saves from before challenges: level clears were recorded without the
+ * weapon, so every family gets credit for the highest level cleared (only once, when the save
+ * has no records yet, so later clears still count per family).
+ */
+function seedRecords(levels: Record<number, number>): Records {
+  const r = defaultRecords();
+  const top = Math.max(0, ...Object.entries(levels).filter(([, d]) => d > 0).map(([id]) => Number(id)));
+  r.clears = { blade: top, hunt: top, arcana: top };
+  return r;
 }
 
 export function saveMeta(m: Meta): void {
@@ -87,7 +100,16 @@ export function accountLevel(xp: number): { level: number; into: number; need: n
   return { level, into: rem, need: xpForAccountLevel(level) };
 }
 
+/** Points earned so far: one per account level. Every preset gets all of them. */
+export function totalTalentPoints(m: Meta): number {
+  return accountLevel(m.accountXp).level - 1;
+}
+
+export function activeSpec(m: Meta): Spec {
+  return m.specs[m.activeSpec];
+}
+
+/** Unspent points in the active preset. */
 export function talentPoints(m: Meta): number {
-  const spent = Object.values(m.talents).reduce((a, b) => a + b, 0);
-  return accountLevel(m.accountXp).level - 1 - spent;
+  return totalTalentPoints(m) - spentIn(activeSpec(m));
 }

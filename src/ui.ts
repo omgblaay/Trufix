@@ -9,11 +9,13 @@ function biomeBadge(mix: BiomeMix, size: number): string {
     + `<i>${icon(a.icon, a.tint, size)}</i>${b ? `<i>${icon(b.icon, b.tint, size)}</i>` : ''}</span>`;
 }
 import { WEAPONS, WEAPON_MAX_LEVEL, WEAPON_MILESTONES, weaponLevelDamage, type WeaponId } from './config';
-import { TALENTS, accountLevel, talentPoints, type Meta, type TalentId } from './meta';
+import { accountLevel, talentPoints, totalTalentPoints, type Meta } from './meta';
+import { CHALLENGES, challengeDone, unlockedWeapons, unlockHint, type Records } from './challenges';
+import { TREES, NODES, STARTER_WEAPONS, rankOf, spentIn, canLearn, canUnlearn, isReachable, type NodeDef } from './talents';
 import { CARDS, WEAPON_UP_PREFIX, spellCardWeapon, type CardDef } from './cards';
 import { SPELL_BY_ID } from './spells';
 import { icon, type IconName } from './icons';
-import { BAG_SIZE, type Player, type Stats } from './player';
+import { BAG_SIZE, baseStats, type Player, type Stats } from './player';
 import { SLOTS, SLOT_NAME, AFFIXES, type StatKey, RARITY_COLOR as LOOT_COLOR, POWERS, disenchantYield, upgradeCost, enchantCost, temperCost, setStatus, itemLines, WEAPON_MAX_TIER, type Cost, compareItems, type Item, type Slot } from './loot';
 import { SETS, RESONANCE_DAMAGE, pieceStats, type SetSlot } from './sets';
 import { AURA_INFO, AURA_FOR_CARD, AURA_COLOR, type AuraId } from './auras';
@@ -72,9 +74,12 @@ export interface MenuLoadout {
   player: Player;
   /** Per-level clears, the picked level + difficulty, weapon-tier tokens, and the loadout's average item level. */
   levels: LevelClears; levelId: number; difficulty: number; tempers: number; gearPower: number;
+  /** Null when a weapon kind can be used, else how to unlock it. */
+  weaponLock: (w: WeaponId) => string | null;
+  records: Records;
 }
 export interface MenuActions {
-  start: () => void; talent: (id: TalentId) => void; reset: () => void;
+  start: () => void; talent: (id: string) => void; unlearn: (id: string) => void; pickSpec: (i: number) => void; reset: () => void;
   pickWeapon: (w: WeaponId) => void; equipFromBag: (bagIndex: number) => void;
   pickLevel: (id: number) => void; pickDifficulty: (d: number) => void;
   /** Backpack (Hero tab) and forge (Forge tab) actions. */
@@ -163,7 +168,14 @@ const CARD_ICON: Record<string, [IconName, string]> = {
   slip: ['boot', '#7fe9ff'], jugg: ['shield', '#ffd23f'], rush: ['drop', '#ff7a9a'], glass: ['gem', '#ff4fd8'], front: ['bolt', '#ffd23f'],
   frostbite: ['gem', '#9fe3ff'], bulwark: ['shield', '#8fdc8a'], executioner: ['skull', '#ff6b6b'], deadeye: ['eye', '#ffcf5a'],
 };
-const TALENT_ICON: Record<TalentId, [IconName, string]> = {
+/** Stat icons (the hero panel and the HUD). */
+/** Icon per talent node. */
+const NODE_ICON: Record<string, IconName> = {
+  b_edge: 'sword', b_vital: 'heart', b_arc: 'arc', b_skin: 'shield', b_heavy: 'fist', b_reach: 'reach', b_blood: 'drop', b_cap: 'skull',
+  h_fletch: 'bow', h_swift: 'boot', h_draw: 'hourglass', h_eye: 'eye', h_falcon: 'feather', h_wings: 'feather', h_broad: 'arrow', h_long: 'reach', h_cap: 'arrows',
+  a_kindle: 'fireball', a_scholar: 'star', a_blast: 'bomb', a_fortune: 'gem', a_focus: 'hourglass', a_well: 'drop', a_might: 'fist', a_cap: 'flame',
+};
+const TALENT_ICON: Record<'vitality' | 'might' | 'swiftness' | 'resilience' | 'scholar' | 'fortune', [IconName, string]> = {
   vitality: ['heart', '#ff5a4a'], might: ['fist', '#ff9f43'], swiftness: ['boot', '#4cd17a'],
   resilience: ['shield', '#aab4c8'], scholar: ['star', '#ffcf5a'], fortune: ['gem', '#ffc84a'],
 };
@@ -512,8 +524,8 @@ export class UI {
 
   // ─── Menu ──────────────────────────────────────────────────
   /**
-   * Main menu (the camp), split into tabs. Header (account, currencies), tab bar and footer
-   * (difficulty + Descend) stay on every tab; only the active tab's body changes.
+   * Main menu (the camp), full screen, split into tabs. One header row (logo, tab buttons,
+   * currencies + account) stays on every tab; the start-run footer shows on Play only.
    * `loadout` is what the hero descends with: the weapon kind (a loadout weapon item or the
    * basic one picked in the grid), the worn gear and the stats it all adds up to.
    */
@@ -537,7 +549,7 @@ export class UI {
     }));
     const tabs = MENU_TABS.map((t, i) => `
       <button class="menu-tab ${t.id === tab ? 'sel' : ''}" data-tab="${t.id}" role="tab" aria-selected="${t.id === tab}" title="${t.label} (${i + 1})">
-        ${icon(t.icon, t.id === tab ? '#ffcf5a' : '#7d8593', 18)}<span>${t.label}</span>${badges[i] !== null ? `<i class="tab-badge">${badges[i]}</i>` : ''}
+        ${icon(t.icon, t.id === tab ? '#ffcf5a' : '#aeb5c2', 20)}<span>${t.label}</span>${badges[i] !== null ? `<i class="tab-badge">${badges[i]}</i>` : ''}
       </button>`).join('');
     const need = levelPower(loadout.levelId, loadout.difficulty);
     const lvl = LEVELS[loadout.levelId - 1];
@@ -547,10 +559,21 @@ export class UI {
       : tab === 'talents' ? this.talentsTab(meta, pts)
       : this.playTab(loadout);
 
+    // Start-run bar: only on Play, where the level and difficulty it launches are picked.
+    const foot = tab !== 'play' ? '' : `
+        <footer class="menu-foot">
+          <div class="foot-sum">
+            <b>${biomeBadge(lvl.biome, 18)} ${lvl.id}. ${lvl.name} · ${DIFFICULTIES[loadout.difficulty - 1]}</b>
+            <small>Built for gear power ${need} · yours <em class="${loadout.gearPower + 2 < need ? 'low' : ''}">${loadout.gearPower}</em></small>
+          </div>
+          <button class="descend" id="start">Start run</button>
+        </footer>`;
+
     this.menu.innerHTML = `
       <div class="menu-wrap">
         <header class="menu-head">
           <h1 class="logo" data-text="Trufix">Trufix</h1>
+          <nav class="menu-tabs" role="tablist" aria-label="Camp">${tabs}</nav>
           <div class="menu-meta">
             <span class="inv-wallet">
               <span class="dia" title="Diamonds">${icon('diamond', '#7fe9ff', 18)}${wallet.diamonds}</span>
@@ -563,22 +586,15 @@ export class UI {
             </div>
           </div>
         </header>
-        <nav class="menu-tabs" role="tablist" aria-label="Camp">${tabs}</nav>
-        <div class="tab-body tab-${tab}" id="tab-body" role="tabpanel">${body}</div>
-        <footer class="menu-foot">
-          <div class="foot-sum">
-            <b>${biomeBadge(lvl.biome, 18)} ${lvl.id}. ${lvl.name} · ${DIFFICULTIES[loadout.difficulty - 1]}</b>
-            <small>Built for gear power ${need} · yours <em class="${loadout.gearPower + 2 < need ? 'low' : ''}">${loadout.gearPower}</em></small>
-          </div>
-          <button class="descend" id="start">Descend</button>
-        </footer>
+        <div class="tab-body tab-${tab}" id="tab-body" role="tabpanel">${body}</div>${foot}
       </div>`;
 
     const tabBody = this.menu.querySelector<HTMLElement>('#tab-body')!;
-    if (tab === 'hero') {
-      this.heroPreview.attach(this.menu.querySelector<HTMLElement>('#hero-view')!, loadout.weapon, meta.talents);
-      this.bindInventory(tabBody, loadout.player, { ...on.camp, close: () => undefined }, () => null, true);
-    } else this.heroPreview.detach();
+    // One preview canvas for the whole menu: it moves to whichever tab shows the hero (Hero, Play).
+    const heroView = this.menu.querySelector<HTMLElement>('#hero-view');
+    if (heroView) this.heroPreview.attach(heroView, loadout.weapon);
+    else this.heroPreview.detach();
+    if (tab === 'hero') this.bindInventory(tabBody, loadout.player, { ...on.camp, close: () => undefined }, () => null, true);
 
     // Pickers over the menu (weapon on Hero, difficulty on Play). One open at a time; focus returns to its button.
     let opener: HTMLElement | null = null;
@@ -601,6 +617,13 @@ export class UI {
         closeModal();
       }
     };
+    // Right click on a learned talent node takes one rank back.
+    this.menu.oncontextmenu = (ev) => {
+      const tl = (ev.target as HTMLElement).closest<HTMLElement>('[data-node]');
+      if (!tl) return;
+      ev.preventDefault();
+      if (tl.classList.contains('undo')) on.unlearn(tl.dataset.node!);
+    };
     this.menu.onclick = (ev) => {
       const t = ev.target as HTMLElement;
       const tb = t.closest<HTMLElement>('[data-tab]');
@@ -611,7 +634,7 @@ export class UI {
       const om = t.closest<HTMLElement>('[data-open-modal]');
       if (om) return openModal(om.dataset.openModal!, om);
       const bw = t.closest<HTMLElement>('[data-bag-weapon]');
-      if (bw) return on.equipFromBag(Number(bw.dataset.bagWeapon));
+      if (bw) return bw.getAttribute('aria-disabled') === 'true' ? undefined : on.equipFromBag(Number(bw.dataset.bagWeapon));
       const wb = t.closest<HTMLElement>('[data-weapon]');
       if (wb) {
         if (wb.getAttribute('aria-disabled') === 'true') return;
@@ -626,8 +649,10 @@ export class UI {
         if (df.classList.contains('sel')) return closeModal();
         return on.pickDifficulty(Number(df.dataset.diff));
       }
-      const tl = t.closest<HTMLElement>('[data-talent]');
-      if (tl && tl.classList.contains('can')) return on.talent(tl.dataset.talent as TalentId);
+      const tl = t.closest<HTMLElement>('[data-node]');
+      if (tl) return tl.classList.contains('can') ? on.talent(tl.dataset.node!) : undefined;
+      const sp = t.closest<HTMLElement>('[data-spec]');
+      if (sp) return on.pickSpec(Number(sp.dataset.spec));
       if (t.closest('#reset-talents')) return on.reset();
       if (t.closest('#forge-craft')) return on.camp.forge.craft();
       const fg = t.closest<HTMLButtonElement>('[data-forge]');
@@ -648,7 +673,7 @@ export class UI {
     this.menu.querySelector<HTMLElement>(`[data-tab="${tab}"]`)?.focus();
   }
 
-  /** Keys 1–4 switch camp tabs while the menu is up and no dialog covers it. */
+  /** Number keys switch camp tabs while the menu is up and no dialog covers it. */
   private onMenuKey = (ev: KeyboardEvent): void => {
     if (this.menu.classList.contains('hidden') || !this.invEl.classList.contains('hidden')) return;
     if (this.menu.querySelector('.modal:not(.hidden)')) return;
@@ -665,8 +690,8 @@ export class UI {
       return `<button class="lvl ${sel ? 'sel' : ''}" data-level="${l.id}" role="radio" aria-checked="${sel}" ${open ? '' : 'aria-disabled="true"'}
           title="${open ? `${l.name}: ${done ? `cleared up to ${DIFFICULTIES[done - 1]}` : 'not cleared yet'}` : `Locked: clear level ${l.id - 1} on Easy`}">
           <span class="lvl-no">${l.id}</span>
-          ${biomeBadge(l.biome, 22)}
-          <span class="lvl-txt"><b>${open ? l.name : 'Locked'}</b><small>${open ? `${mixName(l.biome)} · ${l.set.name}` : `Clear level ${l.id - 1} on Easy`}</small></span>
+          ${biomeBadge(l.biome, 28)}
+          <span class="lvl-txt"><b>${open ? l.name : 'Locked'}</b>${open ? `<small>${mixName(l.biome)}</small><small>${l.set.name}</small>` : `<small>Clear level ${l.id - 1} on Easy</small>`}</span>
           <span class="lvl-pips">${open ? pips : '🔒'}</span>
         </button>`;
     }).join('');
@@ -712,6 +737,7 @@ export class UI {
       </div>`;
     }).join('');
     const cleared = clears[l.id] ?? 0;
+    const wpn = WEAPONS[loadout.weapon], worn = loadout.gear.weapon;
 
     return `
       <div class="play-tab">
@@ -729,6 +755,15 @@ export class UI {
           <p class="lvl-foes"><b>${l.mix.label}</b> · ${crowdCap(l, 0, 0)}–${crowdCap(l, l.stages.length - 1, 1)} foes at once, in packs of ${l.crowd.pack[0]}–${l.crowd.pack[1]} · ${Math.round(l.stages[0].waveTime / 60 * 10) / 10} min of waves per stage</p>
           <ol class="stage-list">${stageRow}</ol>
         </section>
+        <aside class="play-hero" style="--c:${hex(wpn.color)}">
+          <div class="hero-view" id="hero-view" title="Drag to turn"></div>
+          <div class="play-hero-txt">
+            <small>Your hero</small>
+            <b>${worn ? worn.name : `Basic ${wpn.name}`}</b>
+            <span>Gear power <em class="${loadout.gearPower + 2 < need ? 'low' : ''}">${loadout.gearPower}</em></span>
+          </div>
+          <button class="ghost play-hero-gear" data-tab="hero">${icon('helm', '#aeb5c2', 16)} Change gear</button>
+        </aside>
       </div>
       ${diffModal}`;
   }
@@ -738,23 +773,30 @@ export class UI {
     const worn = loadout.gear.weapon;
     // Switching to a basic weapon of another kind sends the worn weapon item to the backpack.
     const bagFull = loadout.bag.length >= BAG_SIZE;
-    const basics = Object.values(WEAPONS)
+    // Starters first, then every other weapon; locked ones show how to open them.
+    const order = [...STARTER_WEAPONS, ...(Object.keys(WEAPONS) as WeaponId[]).filter((id) => !STARTER_WEAPONS.includes(id))];
+    const basics = order.map((id) => WEAPONS[id])
       .map((w) => {
         const on = !worn && w.id === loadout.weapon;
-        const blocked = !!worn && w.id !== worn.weapon && bagFull;
+        const lock = loadout.weaponLock(w.id);
+        const blocked = !!lock || (!!worn && w.id !== worn.weapon && bagFull);
         return `
-        <button class="weapon ${on ? 'sel' : ''}" data-weapon="${w.id}" style="--c:${hex(w.color)}" aria-pressed="${on}" aria-label="Basic ${w.name}" ${blocked ? 'aria-disabled="true"' : ''}>
+        <button class="weapon ${on ? 'sel' : ''} ${lock ? 'locked' : ''}" data-weapon="${w.id}" style="--c:${hex(w.color)}" aria-pressed="${on}" aria-label="Basic ${w.name}${lock ? `. Locked: ${lock}` : ''}" ${lock ? `title="Locked: ${lock}"` : ''} ${blocked ? 'aria-disabled="true"' : ''}>
           <span class="t-art art">${icon(w.id, undefined, 48)}</span>
           <b class="name">${w.name}</b>
+          ${lock ? `<small class="lock-hint">🔒 ${lock}</small>` : ''}
         </button>`;
       })
       .join('');
-    const weaponItem = (it: Item, attrs: string, on: boolean) => `
-        <button class="weapon owned ${on ? 'sel' : ''}" ${attrs} style="--c:${LOOT_COLOR[it.rarity]}" aria-pressed="${on}" aria-label="${it.name}, ${it.rarity} ${WEAPONS[it.weapon!].name}">
+    const weaponItem = (it: Item, attrs: string, on: boolean) => {
+      const lock = loadout.weaponLock(it.weapon!);
+      return `
+        <button class="weapon owned ${on ? 'sel' : ''} ${lock ? 'locked' : ''}" ${attrs} style="--c:${LOOT_COLOR[it.rarity]}" aria-pressed="${on}" aria-label="${it.name}, ${it.rarity} ${WEAPONS[it.weapon!].name}${lock ? `. Locked: ${lock}` : ''}" ${lock ? `title="Locked: ${lock}" aria-disabled="true"` : ''}>
           <span class="t-art art">${icon(it.weapon!, undefined, 48)}</span>
           <b class="name">${it.name}</b>
-          <small>${it.rarity} · ilvl ${it.ilvl}</small>
+          <small>${lock ? `🔒 ${lock}` : `${it.rarity} · ilvl ${it.ilvl}`}</small>
         </button>`;
+    };
     const owned = [
       ...(worn ? [weaponItem(worn, 'data-close-modal', true)] : []),
       ...loadout.bag.flatMap((it, i) => (it.slot === 'weapon' && it.weapon ? [weaponItem(it, `data-bag-weapon="${i}"`, false)] : [])),
@@ -784,23 +826,24 @@ export class UI {
     };
 
     const st = loadout.stats;
-    const T = meta.talents;
-    const hit = sel.damage * st.damageMult * weaponLevelDamage(1) * loadout.power * (1 + loadout.player.styleBonus(sel.kind));
-    const rate = 1 / sel.cooldown;
+    // Highlight what the talents (and gear) lift above a bare hero.
+    const bare = baseStats();
+    const hit = loadout.player.damageOf(sel);
+    const rate = 1 / loadout.player.cooldownOf(sel);
     const stat = ([ic, tint]: [IconName, string], label: string, value: string, boosted: boolean) =>
       `<div class="stat ${boosted ? 'up' : ''}"><span>${icon(ic, tint, 18)}${label}</span><b>${value}</b></div>`;
     const TI = TALENT_ICON;
     const statPanel = [
-      stat(TI.vitality, 'Health', String(Math.round(st.maxHp)), T.vitality > 0),
-      stat(TI.might, 'Damage', hit.toFixed(hit < 10 ? 1 : 0), T.might > 0),
-      stat(CARD_ICON.quick, 'Attacks/s', rate.toFixed(1), false),
-      stat(CARD_ICON.ember, 'DPS', Math.round(hit * rate * (sel.kind === 'projectile' ? Math.max(1, sel.projCount) : 1)).toString(), T.might > 0),
-      stat(CARD_ICON.reach, 'Range', sel.range.toFixed(1), false),
-      stat(TI.resilience, 'Armor', String(Math.round(st.armor)), T.resilience > 0),
-      stat(TI.swiftness, 'Speed', st.moveSpeed.toFixed(1), T.swiftness > 0),
-      stat(CARD_ICON.keen, 'Crit', `${Math.round(st.critChance * 100)}% ×${+st.critMult.toFixed(2)}`, false),
-      stat(TI.scholar, 'XP gain', `${Math.round(st.xpMult * 100)}%`, T.scholar > 0),
-      stat(TI.fortune, 'Rerolls', String(T.fortune), T.fortune > 0),
+      stat(TI.vitality, 'Health', String(Math.round(st.maxHp)), st.maxHp > bare.maxHp),
+      stat(TI.might, 'Damage', hit.toFixed(hit < 10 ? 1 : 0), hit > sel.damage * weaponLevelDamage(1) + 1e-6),
+      stat(CARD_ICON.quick, 'Attacks/s', rate.toFixed(1), rate > 1 / sel.cooldown + 1e-6),
+      stat(CARD_ICON.ember, 'DPS', Math.round(hit * rate * (sel.kind === 'projectile' ? Math.max(1, loadout.player.projCountOf(sel)) : 1)).toString(), false),
+      stat(CARD_ICON.reach, 'Range', loadout.player.rangeOf(sel).toFixed(1), loadout.player.rangeOf(sel) > sel.range + 1e-6),
+      stat(TI.resilience, 'Armor', String(Math.round(st.armor)), st.armor > bare.armor),
+      stat(TI.swiftness, 'Speed', st.moveSpeed.toFixed(1), st.moveSpeed > bare.moveSpeed + 1e-6),
+      stat(CARD_ICON.keen, 'Crit', `${Math.round(st.critChance * 100)}% ×${+st.critMult.toFixed(2)}`, st.critChance > bare.critChance + 1e-6),
+      stat(TI.scholar, 'XP gain', `${Math.round(st.xpMult * 100)}%`, st.xpMult > bare.xpMult + 1e-6),
+      stat(TI.fortune, 'Rerolls', String(loadout.player.rerolls), loadout.player.rerolls > 0),
     ].join('');
     const p = loadout.player;
     const powers = SLOTS.map((s) => p.gear[s]?.power).filter((x): x is NonNullable<typeof x> => !!x);
@@ -825,7 +868,7 @@ export class UI {
         </section>
         <section class="menu-col inv-pack hero-bag">
           <div class="section-row"><h2 class="section">Backpack</h2><span class="points ${bagFull ? 'has' : ''}">${loadout.bag.length} / ${BAG_SIZE}</span></div>
-          <div class="hero-bag-list">${this.bagHtml(p, () => null)}</div>
+          <div class="hero-bag-list">${this.bagHtml(p, (it) => (it.weapon ? loadout.weaponLock(it.weapon) && `Locked: ${loadout.weaponLock(it.weapon)}` : null))}</div>
           <p class="keys"><kbd>click</kbd> wear <kbd>right click</kbd> disenchant · discard <kbd>click</kbd> worn slot to take it off</p>
         </section>
       </div>
@@ -898,39 +941,102 @@ export class UI {
   }
 
   private talentsTab(meta: Meta, pts: number): string {
-    const talents = TALENTS.map((t) => {
-      const r = meta.talents[t.id];
-      const [ic, tint] = TALENT_ICON[t.id];
-      const can = pts > 0 && r < t.max;
-      const maxed = r >= t.max;
-      const effect = r ? t.desc(r) : t.desc(1);
-      const effectLabel = r ? 'Current' : 'Per rank';
-      const segs = Array.from({ length: t.max }, (_, i) => `<i class="${i < r ? 'on' : ''}"></i>`).join('');
-      const action = can ? '<span class="t-learn">Learn</span>' : maxed ? '<span class="t-max">Max</span>' : '';
-      return `
-        <button class="talent ${can ? 'can' : ''} ${r ? 'owned' : ''}" data-talent="${t.id}" style="--c:${tint}" aria-label="${t.name}, rank ${r} of ${t.max}. ${t.about} ${effectLabel}: ${effect}." ${can ? '' : 'aria-disabled="true"'}>
-          <span class="t-art">${icon(ic, tint, 26)}</span>
-          <span class="t-body">
-            <span class="t-title"><b>${t.name}</b><span class="t-rank">${r} / ${t.max}</span></span>
-            <span class="t-about">${t.about}</span>
-          </span>
-          <span class="t-side">
-            <span class="t-effect"><span>${effectLabel}</span>${effect}</span>
-            <span class="t-segs">${segs}</span>
-          </span>
-          <span class="t-act">${action}</span>
-        </button>`;
+    const spec = meta.specs[meta.activeSpec];
+    const total = totalTalentPoints(meta);
+    const specTabs = meta.specs.map((sp, i) => {
+      const on = i === meta.activeSpec;
+      const split = TREES.map((t) => spentIn(sp, t.id)).join(' / ');
+      return `<button class="spec-tab ${on ? 'sel' : ''}" data-spec="${i}" aria-pressed="${on}" title="Blade / Hunt / Arcana points">
+          <b>${sp.name}</b><small>${split}</small></button>`;
     }).join('');
+
+    const ROWS = 5;
+    const nodeHtml = (n: NodeDef, color: string, family: string) => {
+      const r = rankOf(spec, n.id);
+      const can = canLearn(spec, n, pts);
+      const undo = canUnlearn(spec, n);
+      const open = isReachable(spec, n);
+      const state = r >= n.max ? 'max' : r > 0 ? 'owned' : open ? 'open' : 'locked';
+      const effect = n.desc(Math.max(1, r));
+      const scope = n.unlocks ? 'Weapon unlock · this preset only' : n.scope === 'weapon' ? `${family} weapons only` : 'Any weapon';
+      const tip = `${n.name} (${r}/${n.max}). ${r ? 'Now' : 'Rank 1'}: ${effect}. ${scope}.${undo ? ' Right click to refund a rank.' : ''}`;
+      return `
+        <button class="tnode ${state} ${can ? 'can' : ''} ${undo ? 'undo' : ''} sc-${n.scope} ${n.unlocks ? 'unlock' : ''}" data-node="${n.id}"
+          style="--c:${color};--x:${n.col};--y:${n.row}" aria-label="${tip}" ${can ? '' : 'aria-disabled="true"'}>
+          <span class="tn-ic">${icon(n.unlocks ?? NODE_ICON[n.id] ?? 'star', r > 0 || can ? color : '#6f7680', 22)}<i class="tn-rank">${r}/${n.max}</i></span>
+          <span class="tn-name">${n.name}</span>
+          <span class="tn-tip" role="presentation"><b>${n.name}</b> <em>${r}/${n.max}</em><br>${effect}<small>${scope}${n.max > 1 ? (r ? ' · current' : ' · at rank 1') : ''}</small></span>
+        </button>`;
+    };
+
+    const trees = TREES.map((t) => {
+      const nodes = NODES.filter((n) => n.tree === t.id);
+      // Edges in grid units; the SVG viewBox matches the grid (3 columns × ROWS rows, centres at .5).
+      const edges = nodes.flatMap((n) => n.parents.map((pid) => {
+        const p = nodes.find((x) => x.id === pid)!;
+        const lit = rankOf(spec, pid) > 0 && rankOf(spec, n.id) > 0;
+        return `<line x1="${p.col + 0.5}" y1="${p.row + 0.5}" x2="${n.col + 0.5}" y2="${n.row + 0.5}" class="${lit ? 'lit' : rankOf(spec, pid) > 0 ? 'open' : ''}"/>`;
+      })).join('');
+      return `
+        <section class="tree" style="--c:${t.color};--rows:${ROWS}">
+          <header class="tree-head">
+            <span class="t-art">${icon(t.weapon, undefined, 30)}</span>
+            <span><b>${t.name}</b><small>${t.blurb}</small>
+              <span class="tree-weapons">${t.weapons.map((id) => `<i title="${WEAPONS[id].name}${id === t.weapon ? ' (starter)' : ''}" class="${id === t.weapon ? 'starter' : ''}">${icon(id, undefined, 16)}</i>`).join('')}</span></span>
+            <span class="tree-pts">${spentIn(spec, t.id)}</span>
+          </header>
+          <div class="tree-grid">
+            <svg class="tree-edges" viewBox="0 0 3 ${ROWS}" preserveAspectRatio="none" aria-hidden="true">${edges}</svg>
+            ${nodes.map((n) => nodeHtml(n, t.color, t.family)).join('')}
+          </div>
+        </section>`;
+    }).join('');
+
     return `
       <section class="talents-tab">
         <div class="section-row">
           <h2 class="section">Talents</h2>
-          <span class="points ${pts > 0 ? 'has' : ''}">${pts} point${pts === 1 ? '' : 's'} to spend</span>
-          <button class="reset" id="reset-talents" title="Refund all talent points">↺ Reset</button>
+          <div class="spec-tabs" role="group" aria-label="Talent presets">${specTabs}</div>
+          <span class="points ${pts > 0 ? 'has' : ''}">${pts} / ${total} point${total === 1 ? '' : 's'} free</span>
+          <button class="reset" id="reset-talents" title="Refund every point in this preset">↺ Reset</button>
         </div>
-        <div class="talents">${talents}</div>
-        ${pts === 0 ? '<p class="tip">Earn account XP by playing runs. Each account level grants one talent point.</p>' : ''}
+        <div class="trees">${trees}</div>
+        ${this.unlocksPanel(meta)}
+        <p class="tip">Each preset spends the same pool (one point per account level). The run uses the active preset. Weapon talents (square) work with every weapon of their tree's family, starters and looted ones alike; round ones work with any weapon. <kbd>click</kbd> learn <kbd>right click</kbd> refund</p>
       </section>`;
+  }
+
+  /** Every non-starter weapon: open or not, and how it opens (tree node or challenge with progress). */
+  private unlocksPanel(meta: Meta): string {
+    const open = unlockedWeapons(meta);
+    const rows = (Object.keys(WEAPONS) as WeaponId[]).filter((id) => !STARTER_WEAPONS.includes(id)).map((id) => {
+      const w = WEAPONS[id], on = open.has(id);
+      const ch = CHALLENGES.find((c) => c.weapon === id);
+      let how = unlockHint(id), bar = '';
+      if (ch) {
+        const done = challengeDone(ch, meta.records);
+        const v = Math.min(ch.goal, ch.progress(meta.records));
+        bar = `<span class="ul-bar"><i style="width:${(v / ch.goal) * 100}%"></i></span><small class="ul-num">${done ? 'Done' : `${v.toLocaleString()} / ${ch.goal.toLocaleString()}`}</small>`;
+      } else {
+        how += ' (per preset)';
+      }
+      return `
+        <div class="ul-row ${on ? 'open' : ''}" style="--c:${hex(w.color)}">
+          <span class="t-art">${icon(id, undefined, 26)}</span>
+          <span class="ul-txt"><b>${w.name}</b><small>${on ? 'Unlocked' : '🔒 ' + how}</small></span>
+          <span class="ul-prog">${bar}</span>
+        </div>`;
+    }).join('');
+    return `
+      <div class="section-row"><h2 class="section">Weapon unlocks</h2><span class="points">${open.size} / ${Object.keys(WEAPONS).length}</span></div>
+      <div class="unlocks">${rows}</div>
+      <p class="tip">Locked weapons still drop: keep them in the backpack until you open them.</p>`;
+  }
+
+  /** A weapon just opened by a challenge. */
+  toastUnlock(w: WeaponId, how: string): void {
+    const def = WEAPONS[w];
+    this.pushToast('level', { icon: icon(w, undefined, 30), title: `${def.name} unlocked`, sub: 'Challenge complete', lines: `<span>${how}</span>`, color: hex(def.color) }, 5);
   }
 
   // ─── HUD ───────────────────────────────────────────────────

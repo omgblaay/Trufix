@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { WEAPONS, AUTO_DAMAGE_MULT, WEAPON_MAX_LEVEL, weaponLevelDamage, weaponLevelCooldown, type WeaponDef, type WeaponId } from './config';
-import type { TalentRanks } from './meta';
+import { emptyFx, type TalentFx } from './talents';
 import { HeroRig, UPPER_LIFT, HIP_Y, THIGH, SHIN, legDrop, shoulderAt, type Pose } from './hero';
 import { sprintLeg, sprintHipOffset, gaitScale, CADENCE } from './gait';
 import { SWING_TIME, hasSwing, moveCount, newSwingPose, nextCombo, swingImpact, swingPose, type SwingPose, type Xf } from './swings';
 import { buildWeaponModel } from './weaponModels';
+import { enableOutline } from './outline';
 import { SLOTS, STYLE_STAT, emptyTotals, gearTotals, starterWeapon, type GearTotals, type Item, type Slot } from './loot';
 
 /** Items the backpack holds besides what is worn (see stash.ts). */
@@ -25,19 +26,19 @@ export interface Stats {
 }
 
 /** Starting stats for a run, before any level-up cards. Also drives the menu's stat panel. */
-export function baseStats(talents: TalentRanks): Stats {
+export function baseStats(fx: TalentFx = emptyFx()): Stats {
   return {
-    maxHp: Math.round(80 * (1 + 0.05 * talents.vitality)),
-    armor: 2 * talents.resilience,
-    moveSpeed: 5.4 * (1 + 0.03 * talents.swiftness),
-    lifesteal: 0.003, // 0.3% of damage dealt comes back as HP
-    regen: 0,
-    critChance: 0.05,
+    maxHp: Math.round(80 * (1 + fx.maxHpPct)),
+    armor: fx.armor,
+    moveSpeed: 5.4 * (1 + fx.moveSpeedPct),
+    lifesteal: 0.003 + fx.lifesteal, // 0.3% of damage dealt comes back as HP
+    regen: fx.regen,
+    critChance: 0.05 + fx.critChance,
     critMult: 2,
-    pickupRadius: 3.3,
-    xpMult: 1 + 0.06 * talents.scholar,
+    pickupRadius: 3.3 * (1 + fx.pickupPct),
+    xpMult: 1 + fx.xpPct,
     dashCooldown: 1.1,
-    damageMult: 1 + 0.04 * talents.might,
+    damageMult: 1 + fx.damagePct,
   };
 }
 
@@ -62,6 +63,8 @@ export interface WeaponMods {
   extraPierce: number;
   arcMult: number;
   knockbackMult: number;
+  /** Explosion radius multiplier for the aimed weapon's projectiles. */
+  explodeMult: number;
 }
 
 export interface Items {
@@ -431,7 +434,7 @@ export class Player {
   bulwarkCd = 0;
   rerolls: number;
 
-  private readonly bodyMat = new THREE.MeshLambertMaterial({ color: 0xf4f4f6 });
+  private readonly bodyMat = new THREE.MeshLambertMaterial({ color: 0xffd21a });
   private readonly weaponPivot = new THREE.Group();
   private rig!: HeroRig;
   private silRig!: HeroRig;
@@ -506,14 +509,23 @@ export class Player {
    */
   private guard = false;
 
-  constructor(weaponId: WeaponId, talents: TalentRanks) {
+  /** Talent effects this run started with (the falcon reads them). */
+  readonly talents: TalentFx;
+
+  constructor(weaponId: WeaponId, fx: TalentFx = emptyFx()) {
     this.weapon = WEAPONS[weaponId];
-    this.stats = baseStats(talents);
-    this.mods = { damageMult: 1, attackSpeed: 0, rangeMult: 1, extraProjectiles: 0, extraPierce: 0, arcMult: 1, knockbackMult: 1 };
+    this.talents = fx;
+    this.stats = baseStats(fx);
+    // Weapon-scoped talent nodes only reach this fx when weaponId is their tree's weapon (talentFx).
+    this.mods = {
+      damageMult: 1, attackSpeed: 0, rangeMult: 1,
+      extraProjectiles: fx.wProjectiles, extraPierce: fx.wPierce, arcMult: 1 + fx.wArcPct, knockbackMult: 1 + fx.wKnockPct,
+      explodeMult: 1 + fx.wExplodePct,
+    };
     this.items = { ember: 0, storm: 0, thorns: 0, phoenix: 0, bloodthirst: 0, volatile: 0, frostbite: 0, bulwark: 0, executioner: 0, deadeye: 0 };
     this.hp = this.stats.maxHp;
     this.weaponLevels.set(weaponId, 1);
-    this.rerolls = talents.fortune;
+    this.rerolls = fx.rerolls;
     this.gear.weapon = starterWeapon(weaponId);
     this.build();
   }
@@ -596,7 +608,7 @@ export class Player {
    */
   damageOf(w: WeaponDef): number {
     const auto = w === this.weapon ? 1 : AUTO_DAMAGE_MULT;
-    const power = w === this.weapon ? this.weaponPower : 1;
+    const power = w === this.weapon ? this.weaponPower * (1 + this.talents.wDamagePct + (w.kind === 'nova' ? this.talents.wNovaDmgPct : 0)) : 1;
     return w.damage * this.mods.damageMult * this.stats.damageMult * weaponLevelDamage(this.levelOf(w)) * auto * power * (1 + this.styleBonus(w.kind));
   }
 
@@ -605,13 +617,15 @@ export class Player {
     return this.gearApplied[STYLE_STAT[kind]];
   }
   cooldownOf(w: WeaponDef): number {
-    return w.cooldown / (1 + this.mods.attackSpeed) * weaponLevelCooldown(this.levelOf(w));
+    const talent = w === this.weapon ? this.talents.wAttackSpeed : 0;
+    return w.cooldown / (1 + this.mods.attackSpeed + talent) * weaponLevelCooldown(this.levelOf(w));
   }
   rangeOf(w: WeaponDef): number {
     const L = this.levelOf(w);
     let bonus = 0;
     if ((w.kind === 'melee' && L >= 5)) bonus += 0.15;
     if (w.kind === 'nova') bonus += (L >= 3 ? 0.2 : 0) + (L >= 5 ? 0.2 : 0);
+    if (w === this.weapon) bonus += this.talents.wRangePct + (w.kind === 'nova' ? this.talents.wExplodePct : 0);
     return w.range * this.mods.rangeMult * (1 + bonus);
   }
   projCountOf(w: WeaponDef): number {
@@ -804,6 +818,7 @@ export class Player {
     this.silhouette.rotation.order = 'YXZ';
     this.buildWeapon();
     this.mesh.traverse((o) => { o.renderOrder = 2; });
+    enableOutline(this.mesh);
     this.silhouette.traverse((o) => { o.renderOrder = 1; });
     const heavy = HEAVY[this.weapon.id];
     if (heavy) [this.wYaw, this.wPitch, this.wY] = [2.5, Math.asin(0.42 / heavy), 0.42];

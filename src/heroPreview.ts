@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Player } from './player';
 import type { WeaponId } from './config';
-import type { TalentRanks } from './meta';
+import { OutlinePass } from './outline';
 
 /**
  * The hero on the main menu: a real Player (same rig, idle pose and weapon grip as in a run)
@@ -11,7 +11,9 @@ import type { TalentRanks } from './meta';
  */
 export class HeroPreview {
   readonly canvas = document.createElement('canvas');
-  private readonly renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, alpha: true });
+  private readonly renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, alpha: true, stencil: true });
+  /** The same dark rim the hero wears in a run (Player meshes already join the outline layer). */
+  private readonly outline = new OutlinePass();
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(30, 1, 0.1, 20);
   /** Turned by dragging, and slowly on its own while left alone. */
@@ -62,14 +64,14 @@ export class HeroPreview {
     this.canvas.addEventListener('pointercancel', end);
   }
 
-  /** Put the canvas in `host` (the menu's hero stage) and start drawing. */
-  attach(host: HTMLElement, weapon: WeaponId, talents: TalentRanks): void {
+  /** Put the canvas in `host` (the hero stage on the Hero or Play tab) and start drawing. */
+  attach(host: HTMLElement, weapon: WeaponId): void {
     if (this.canvas.parentElement !== host) {
       host.appendChild(this.canvas);
       this.sizer.disconnect();
       this.sizer.observe(host);
     }
-    if (weapon !== this.weapon) this.setHero(weapon, talents);
+    if (weapon !== this.weapon) this.setHero(weapon);
     this.resize();
     if (!this.raf) {
       this.last = performance.now();
@@ -85,9 +87,9 @@ export class HeroPreview {
     this.canvas.remove();
   }
 
-  private setHero(weapon: WeaponId, talents: TalentRanks): void {
+  private setHero(weapon: WeaponId): void {
     if (this.hero) this.stand.remove(this.hero.mesh);
-    this.hero = new Player(weapon, talents);
+    this.hero = new Player(weapon);
     this.weapon = weapon;
     this.stand.add(this.hero.mesh);
   }
@@ -109,6 +111,8 @@ export class HeroPreview {
     if (this.dragX === null) this.stand.rotation.y += dt * 0.35 * Math.min(1, Math.max(0, this.idle - 1.5));
     this.hero?.updateVisual(dt, false);
     this.renderer.render(this.scene, this.camera);
+    // ~2 CSS px wide, so it reads like the run's one-game-pixel rim at this larger size.
+    this.outline.render(this.renderer, this.scene, this.camera, Math.max(1, Math.round(2 * this.renderer.getPixelRatio())));
     this.raf = requestAnimationFrame(this.frame);
   };
 }

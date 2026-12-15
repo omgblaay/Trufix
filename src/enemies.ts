@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { enableOutline, setOutline, stencilMark } from './outline';
 import { ENEMIES, PROJ_Y, GRAVITY, LEVEL_H, ENEMY_CLIMB_SPEED, ELITE_HP_MULT, ELITE_DMG_MULT, ELITE_SIZE, BOSS_DMG_MULT, type EnemyDef, type EnemyKind } from './config';
 import type { Game } from './game';
 import { HpBar, type BarColor } from './hpbar';
@@ -269,14 +270,9 @@ export class Enemy {
     // stencil 1 where it is visible, so the ghost pass skips those pixels.
     this.mesh.traverse((o) => {
       o.layers.enable(GHOST_LAYER);
-      if (o instanceof THREE.Mesh) {
-        const m = o.material as THREE.Material;
-        m.stencilWrite = true;
-        m.stencilRef = 1;
-        m.stencilFunc = THREE.AlwaysStencilFunc;
-        m.stencilZPass = THREE.ReplaceStencilOp;
-      }
+      if (o instanceof THREE.Mesh) stencilMark(o.material as THREE.Material);
     });
+    enableOutline(this.mesh);
   }
 
   get speed(): number {
@@ -316,6 +312,8 @@ export class Enemy {
     this.hp = this.maxHp;
   }
 
+  private outlineOff = false;
+
   /** Whole-body opacity, for the elven wisp. */
   setAlpha(a: number): void {
     const see = a < 0.999;
@@ -323,6 +321,8 @@ export class Enemy {
       if (m.transparent !== see) { m.transparent = see; m.depthWrite = !see; m.needsUpdate = true; }
       m.opacity = a;
     }
+    // A solid outline around a see-through wisp would give it away.
+    if (see !== this.outlineOff) { this.outlineOff = see; setOutline(this.mesh, !see); }
     this.bar.group.visible = a > 0.5;
   }
 
@@ -836,6 +836,7 @@ export class Enemy {
     this.deathDur = this.def.boss ? 2.4 : this.elite ? 1.5 : 1.1;
     this.bar.group.visible = false;
     this.bar.dispose();
+    setOutline(this.mesh, false); // the body fades out; a hard outline would linger
     for (const m of [...this.mats, ...(this.glowMat ? [this.glowMat] : [])]) {
       m.transparent = true;
       m.depthWrite = false; // avoid ugly sorting artifacts while fading

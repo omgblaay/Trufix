@@ -12,16 +12,17 @@ import type { DamageOpts, Game } from './game';
 import type { Enemy } from './enemies';
 import { SETS, RESONANCE_DAMAGE } from './sets';
 import { SLOTS } from './loot';
+import { styleOf, type Style } from './config';
 
 /** Set ids, for readable checks. */
 const QUARRY = 0, FROST = 1, CINDER = 2, MOSS = 3, HOLLOW = 4, WARLORD = 5, STORM = 6, RAVEN = 7, BLOOD = 8, ABYSS = 9;
 
 const v = new THREE.Vector3();
 
-type Kind = 'melee' | 'ranged' | 'nova' | null;
-function kindOf(o: DamageOpts): Kind {
+/** The weapon family a hit came from; spells and other sources have none. */
+function kindOf(o: DamageOpts): Style | null {
   if (!o.src || o.spell) return null;
-  return o.src.kind === 'projectile' ? 'ranged' : o.src.kind;
+  return styleOf(o.src);
 }
 
 interface Rift { x: number; y: number; z: number; t: number; fx: number }

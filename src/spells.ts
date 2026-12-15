@@ -646,7 +646,8 @@ export class Spells {
         for (let i = 0; i < 20; i++) {
           this.later(i * 0.075, () => {
             const [bx, bz] = aimNow(), a = Math.atan2(bx, bz) + g.rng.range(-0.08, 0.08);
-            this.shoot(w, p.pos.x, p.pos.z, Math.sin(a), Math.cos(a), { dmg, range, pierce: 1, geo: g.geoArrow });
+            // ×0.7 keeps the volley near its old total now that base bolts hit harder.
+            this.shoot(w, p.pos.x, p.pos.z, Math.sin(a), Math.cos(a), { dmg: dmg * 0.7, range, pierce: 1, geo: g.geoArrow });
           });
         }
         this.startCast(def.name, 1.5);

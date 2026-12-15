@@ -365,7 +365,7 @@ function coverShot(v: VersionId): { file: string; caption: string } | null {
  * Abbreviations that end in a dot (m.in., np., min., maks.) don't end a sentence.
  */
 function bullets(summary: string): string[] {
-  return summary.split(/(?<=\.)(?<!\b(?:m\.in|np|min|maks|ok|tj)\.)\s+(?=\p{Lu})/u).map((p) => p.replace(/\.$/, '').trim()).filter(Boolean);
+  return summary.split(/(?<=\.)(?<!\b(?:m\.in|np|min|maks|ok|tj)\.)\s+(?=[\p{Lu}\d„])/u).map((p) => p.replace(/\.$/, '').trim()).filter(Boolean);
 }
 
 /** TL;DR feed: newest update first, the summary as list points, and at most one small picture. */

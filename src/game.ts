@@ -14,6 +14,7 @@ import type { WeaponId, EnemyKind, WeaponDef } from './config';
 import { World, STEP_H } from './world';
 import { Player, xpToLevel, applyLevelGrowth, BAG_SIZE, type AutoWeapon } from './player';
 import { rollItem, rollSetItem, temperCost, temperItem, gearPower, RARITY_COLOR, disenchantYield, upgradeCost, upgradeItem, enchantCost, enchantItem, craftCost, craftWeapon, type Cost, SLOTS, type Item, type LootSource, type Slot } from './loot';
+import { SETS } from './sets';
 import { loadStash, saveStash, loadoutWeapon, type Stash } from './stash';
 import { Enemy } from './enemies';
 import { Input } from './input';
@@ -335,6 +336,8 @@ export class Game implements GmHost {
   private portalOpen = false;
   /** Set once the player stands clear of the open portal, so it fires on entering, not on standing in it. */
   private portalArmed = false;
+  /** Fractional motes owed to the portal's drain effect, carried between frames. */
+  private portalDrainAcc = 0;
   private hpScale = 1;
   /** Lifesteal HP still allowed right now; refills at LEECH_CAP × max HP per second, banks up to one second. */
   private leechBudget = 0;
@@ -543,7 +546,9 @@ export class Game implements GmHost {
     }
     // Only updatePlayer redraws the guide, so any overlay (death, pause, cards, GM, exit) leaves it hidden.
     if (this.state !== 'playing') this.aimLine.hide();
-    if (this.state === 'playing' && this.input.aimDevice === 'mouse' && !this.input.touch) this.updateHoverTip(dt);
+    const mouse = this.input.aimDevice === 'mouse' && !this.input.touch;
+    if (this.state === 'playing' && mouse) this.updateHoverTip(dt);
+    else if ((this.state === 'menu' || this.state === 'inventory') && mouse) this.hoverTip.updateScreens(dt, this.input.mouseX, this.input.mouseY);
     else this.hoverTip.hide();
     this.input.touch?.setVisible(this.state === 'playing');
     this.ui.update(dt);
@@ -1943,12 +1948,38 @@ export class Game implements GmHost {
     const g = this.portal;
     if (!g) return;
     g.rotation.y += dt * (this.portalOpen ? 1.5 : 0.25);
+    this.portalDrain(g.position, dt);
     if (!this.portalOpen || this.transitioning) return;
     const p = this.player;
     const d = Math.hypot(p.pos.x - g.position.x, p.pos.z - g.position.z);
     // Fire on entering: the player must have been outside the ring since it opened.
     if (d > 1.4) this.portalArmed = true;
     else if (this.portalArmed && d < 1.0) this.nextStage();
+  }
+
+  /**
+   * Motes pulled out of the air into the portal: each starts on a shell around it and flies to the
+   * centre with a swirl, timed to die as it arrives. Open: a steady accent stream. Sealed: a faint grey trickle.
+   */
+  private portalDrain(at: THREE.Vector3, dt: number): void {
+    const open = this.portalOpen;
+    this.portalDrainAcc += dt * (open ? 34 : 7);
+    const color = open ? BIOMES[this.level.biome.a].accent : 0x8a8f9c;
+    for (; this.portalDrainAcc >= 1; this.portalDrainAcc--) {
+      const a = Math.random() * Math.PI * 2;
+      const r = 1.8 + Math.random() * 1.4;
+      const y = 0.2 + Math.random() * 2.2;
+      const sx = at.x + Math.cos(a) * r, sy = at.y + y, sz = at.z + Math.sin(a) * r;
+      // Aim at a point just above the disc. Motes fly straight (Fx velocities are constant), so no swirl:
+      // any sideways push would make them miss the centre.
+      const tx = at.x - sx, ty = at.y + 0.35 - sy, tz = at.z - sz;
+      const dist = Math.hypot(tx, ty, tz);
+      const speed = open ? 2.6 + Math.random() * 1.2 : 1.4;
+      const k = speed / dist;
+      v1.set(sx, sy, sz);
+      // Fx randomises life by ×0.75–1.25, so aim for 0.8 of the trip: the long-lived ones just reach the centre.
+      this.fx.mote(v1, tx * k, ty * k, tz * k, color, open ? 0.45 : 0.26, (dist / speed) * 0.8, open ? 1 : 0.5);
+    }
   }
 
   private spawnElite(): void {
@@ -2091,12 +2122,32 @@ export class Game implements GmHost {
     this.setPortalLook(true);
     this.addShake(0.15);
     const last = this.stageIndex === STAGES_PER_LEVEL - 1;
-    // Boss loot is always free. Drop it beside the portal so the two don't overlap.
-    const chestPos = this.world.nearestCell(pos.x + 2.4, pos.z);
+    // Boss loot is always free. Drop it a short walk from the portal, so opening it never means
+    // stepping into the ring by accident.
+    const chestPos = this.chestSpotNear(pos.x, pos.z);
     this.dropChest(chestPos.x, chestPos.z, true);
     // Normally the last boss ends the run before a portal opens; this covers a boss-less last stage (GM).
     if (last) this.declareVictory();
     else this.ui.showBanner('Stage cleared', 'The portal is open');
+  }
+
+  /**
+   * A floor cell 4–6 units from (x, z), on the same tier and with open floor around it.
+   * Nearest to 5 units wins; falls back to any floor cell in the ring, then to the nearest cell.
+   */
+  private chestSpotNear(x: number, z: number): THREE.Vector3 {
+    const w = this.world;
+    const tier = w.levelAt(x, z);
+    let best = -1, bestScore = Infinity;
+    for (const c of w.cells) {
+      const d = Math.hypot((c % w.n) + 0.5 - x, Math.floor(c / w.n) + 0.5 - z);
+      if (d < 4 || d > 6) continue;
+      // Off-tier or hugging rock costs more than being off the ideal distance.
+      const score = Math.abs(d - 5) + (w.level[c] !== tier ? 4 : 0) + (w.hasClearance(c, 1) ? 0 : 2);
+      if (score < bestScore) { bestScore = score; best = c; }
+    }
+    if (best < 0) return w.nearestCell(x + 4.5, z);
+    return new THREE.Vector3((best % w.n) + 0.5, 0, Math.floor(best / w.n) + 0.5);
   }
 
   /** Sealed: dim grey ring, no beam. Open: map accent colour with the light beam. */
@@ -2491,7 +2542,7 @@ export class Game implements GmHost {
     for (const pk of this.pickups) t.push({ id: pk, pos: pk.mesh.position, radius: 0.45, tip: () => PICKUP[pk.kind] });
     for (const g of this.groundItems) {
       t.push({ id: g, pos: at(g.mesh.position, 0.3), radius: 0.6, priority: 0.2, tip: () => ({
-        name: g.item.name, color: RARITY_COLOR[g.item.rarity], desc: `${g.item.rarity} ${g.item.slot}. Walk over it to pick it up.` }) });
+        name: g.item.name, color: RARITY_COLOR[g.item.rarity], desc: `${g.item.setId !== undefined ? `${SETS[g.item.setId].name} set` : g.item.rarity} ${g.item.slot}. Walk over it to pick it up.` }) });
     }
     for (const s of this.shrines) {
       t.push({ id: s, pos: at(s.pos, 0.9), radius: 1.1, priority: 0.2, tip: () => ({ name: 'Charge shrine', color: '#c792ff',
@@ -2835,14 +2886,11 @@ export class Game implements GmHost {
     if (this.portal && this.portalOpen) push(this.portal.position.x, this.portal.position.y + 0.5, this.portal.position.z, 'portal');
     for (const b of this.bosses) if (!b.dead) push(b.pos.x, b.y + 1.2, b.pos.z, 'boss', undefined, b.def.kind === 'warden' ? 'elite' : 'boss');
 
-    // Keep nearest when arrows would overlap.
-    ptrs.sort((a, b) => a.dist - b.dist);
-    const out: EdgePointer[] = [];
-    for (const pnt of ptrs) {
-      if (out.some((o) => Math.hypot(o.x - pnt.x, o.y - pnt.y) < 34)) continue;
-      out.push(pnt);
-    }
-    this.ui.updatePointers(out);
+    // Every arrow is shown, overlaps included. List order is paint order (later = on top):
+    // far before near, bosses over the rest, and the portal always last.
+    const layer = (k: EdgePointer['kind']) => (k === 'portal' ? 2 : k === 'boss' ? 1 : 0);
+    ptrs.sort((a, b) => layer(a.kind) - layer(b.kind) || b.dist - a.dist);
+    this.ui.updatePointers(ptrs);
   }
 
   // ─── Leveling ──────────────────────────────────────────────

@@ -154,6 +154,18 @@ export interface WeaponDef {
   color: number;
   /** Projectiles only: blast radius on impact (0 = no explosion). */
   explode?: number;
+  /** Weapon family, when it differs from what the attack kind implies (see styleOf). */
+  style?: Style;
+}
+
+/**
+ * Weapon family: what gear style damage, set bonuses and item badges treat the weapon as.
+ * 'nova' is the arcane family (shown as "Arcane"). It follows the attack kind except where a weapon
+ * says otherwise: the Ember Staff fires projectiles but is an arcane weapon (talents.ts Arcana tree).
+ */
+export type Style = 'melee' | 'ranged' | 'nova';
+export function styleOf(w: WeaponDef): Style {
+  return w.style ?? (w.kind === 'projectile' ? 'ranged' : w.kind);
 }
 
 export const WEAPONS: Record<WeaponId, WeaponDef> = {
@@ -165,9 +177,9 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
   shotgun: { id: 'shotgun', name: 'Scattergun', blurb: 'A short-range fan of pellets. Devastating up close.', kind: 'projectile', damage: 7, cooldown: 0.7, range: 8, arc: 0, projSpeed: 22, projCount: 6, spread: 0.08, pierce: 0, knockback: 2.5, color: 0xff9f43 },
   axe: { id: 'axe', name: 'Whirl Axe', blurb: 'Full spins that cut everything around you.', kind: 'melee', damage: 17, cooldown: 0.75, range: 1.9, arc: Math.PI * 2, projSpeed: 0, projCount: 0, spread: 0, pierce: 0, knockback: 3.5, color: 0xff6b6b },
   hammer: { id: 'hammer', name: 'Thunder Maul', blurb: 'Slow, crushing blows that send foes flying.', kind: 'melee', damage: 36, cooldown: 1.1, range: 2.1, arc: 1.6, projSpeed: 0, projCount: 0, spread: 0, pierce: 0, knockback: 9, color: 0xffe066 },
-  crossbow: { id: 'crossbow', name: 'Repeater', blurb: 'A steady stream of bolts that punch through one foe.', kind: 'projectile', damage: 13, cooldown: 0.32, range: 15, arc: 0, projSpeed: 28, projCount: 1, spread: 0.03, pierce: 1, knockback: 1.5, color: 0xc9a46b },
+  crossbow: { id: 'crossbow', name: 'Repeater', blurb: 'Heavy bolts at a measured pace that punch through one foe.', kind: 'projectile', damage: 19, cooldown: 0.55, range: 15, arc: 0, projSpeed: 28, projCount: 1, spread: 0.03, pierce: 1, knockback: 1.5, color: 0xc9a46b },
   tesla: { id: 'tesla', name: 'Tesla Coil', blurb: 'Pulses lightning in a ring around you. No aiming.', kind: 'nova', damage: 14, cooldown: 0.9, range: 3.4, arc: 0, projSpeed: 0, projCount: 0, spread: 0, pierce: 0, knockback: 3, color: 0x7fe9ff },
-  fireball: { id: 'fireball', name: 'Ember Staff', blurb: 'Lobs a molten fireball that bursts into flame on impact.', kind: 'projectile', damage: 20, cooldown: 0.9, range: 14, arc: 0, projSpeed: 15, projCount: 1, spread: 0.02, pierce: 0, knockback: 3.5, color: 0xff7a2f, explode: 1.8 },
+  fireball: { id: 'fireball', name: 'Ember Staff', blurb: 'Lobs a molten fireball that bursts into flame on impact.', kind: 'projectile', damage: 20, cooldown: 0.9, range: 14, arc: 0, projSpeed: 15, projCount: 1, spread: 0.02, pierce: 0, knockback: 3.5, color: 0xff7a2f, explode: 1.8, style: 'nova' },
 };
 
 /** Auto-firing weapons the player can add during a run. */

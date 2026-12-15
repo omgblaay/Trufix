@@ -8,7 +8,7 @@ function biomeBadge(mix: BiomeMix, size: number): string {
   return `<span class="biome ${b ? 'mix' : ''}" style="--bs:${size}px" title="${mixName(mix)}">`
     + `<i>${icon(a.icon, a.tint, size)}</i>${b ? `<i>${icon(b.icon, b.tint, size)}</i>` : ''}</span>`;
 }
-import { WEAPONS, WEAPON_MAX_LEVEL, WEAPON_MILESTONES, weaponLevelDamage, type WeaponId } from './config';
+import { WEAPONS, WEAPON_MAX_LEVEL, WEAPON_MILESTONES, weaponLevelDamage, styleOf, type WeaponDef, type WeaponId } from './config';
 import { accountLevel, talentPoints, totalTalentPoints, type Meta } from './meta';
 import { CHALLENGES, challengeDone, unlockedWeapons, unlockHint, type Records } from './challenges';
 import { TREES, NODES, STARTER_WEAPONS, rankOf, spentIn, canLearn, canUnlearn, isReachable, type NodeDef, type Spec, type TreeDef } from './talents';
@@ -26,6 +26,8 @@ import { hpTickScale, applyHpTicks } from './hpTicks';
 /** Icon per gear slot; weapons use their own weapon icon. */
 const SLOT_GLYPH: Record<Exclude<Slot, 'weapon'>, IconName> = { helm: 'helm', chest: 'armor', gloves: 'fist', boots: 'boot', amulet: 'amulet', ring: 'ring' };
 const RARITY_NAME: Record<Item['rarity'], string> = { common: 'Common', magic: 'Magic', rare: 'Rare', legendary: 'Legendary', set: 'Set' };
+/** Rarity label for one item; set pieces name their set ("Quarryman’s Iron Set"), not just "Set". */
+const rarityName = (it: Item): string => (it.setId !== undefined ? `${SETS[it.setId].name} Set` : RARITY_NAME[it.rarity]);
 
 /** Shared tooltip + right-click menu markup for anything bindInventory() drives. */
 const INV_POPUPS = '<div class="inv-tip hidden"></div><div class="inv-menu hidden" role="menu"></div>';
@@ -159,7 +161,7 @@ export function itemIcon(it: Item, size: number): string {
 
 /** "Rare Helm", "Legendary Longbow". */
 export function itemKind(it: Item): string {
-  return `${RARITY_NAME[it.rarity]} ${it.slot === 'weapon' && it.weapon ? WEAPONS[it.weapon].name : SLOT_NAME[it.slot]}`;
+  return `${rarityName(it)} ${it.slot === 'weapon' && it.weapon ? WEAPONS[it.weapon].name : SLOT_NAME[it.slot]}`;
 }
 
 /** Required element lookup: fails with the missing id when the page markup is out of date. */
@@ -204,8 +206,7 @@ function itemAffinity(it: Item): Affinity {
 }
 const STYLE_STAT: Partial<Record<StatKey, Affinity>> = { meleeDamage: 'melee', projDamage: 'ranged', novaDamage: 'nova' };
 function weaponAffinity(w: WeaponId): Affinity {
-  const k = WEAPONS[w].kind;
-  return k === 'projectile' ? 'ranged' : k;
+  return styleOf(WEAPONS[w]);
 }
 /**
  * The style worn gear (weapon excluded) leans toward, by piece count, and whether the weapon in
@@ -229,13 +230,30 @@ function mismatchHtml(gear: Record<Slot, Item | null>, weapon: WeaponId): string
 const AFFINITY_BADGE: Record<Affinity, { glyph: IconName; tint: string; label: string }> = {
   melee: { glyph: 'sword', tint: '#ff9f43', label: 'Melee' },
   ranged: { glyph: 'bow', tint: '#9be564', label: 'Ranged' },
-  nova: { glyph: 'bolt', tint: '#7fe9ff', label: 'Nova' },
+  nova: { glyph: 'bolt', tint: '#7fe9ff', label: 'Arcane' },
   any: { glyph: 'star', tint: '#aab4c8', label: 'Any style' },
 };
-/** Small corner badge naming the style an item suits. */
-function affinityBadge(it: Item): string {
+/** Small corner badge naming the style an item suits: a plain, uncoloured glyph. */
+function affinityBadge(it: Item, size = 13): string {
   const b = AFFINITY_BADGE[itemAffinity(it)];
-  return `<span class="aff-badge aff-${itemAffinity(it)}" style="--a:${b.tint}" title="Best for: ${b.label}">${icon(b.glyph, b.tint, 13)}</span>`;
+  return `<span class="aff-badge aff-${itemAffinity(it)}" title="Best for: ${b.label}">${icon(b.glyph, '#c9cfd9', size)}</span>`;
+}
+/** Backpack style filter order; 'any' reads as Neutral here (it suits every style). */
+const AFF_FILTER: readonly Affinity[] = ['melee', 'ranged', 'nova', 'any'];
+const affFilterLabel = (a: Affinity) => (a === 'any' ? 'Neutral' : AFFINITY_BADGE[a].label);
+/** Toggle group above the Hero tab backpack: All + one button per style, with item counts. */
+function affinityFilterHtml(bag: Item[]): string {
+  const n: Record<Affinity, number> = { melee: 0, ranged: 0, nova: 0, any: 0 };
+  for (const it of bag) n[itemAffinity(it)]++;
+  const btn = (a: Affinity | '', label: string, count: number, glyph?: string) =>
+    `<button class="aff-filter-btn" data-aff-filter="${a}" aria-pressed="false" ${count || !a ? '' : 'disabled'}>${glyph ?? ''}<span>${label}</span><small>${count}</small></button>`;
+  return `<div class="aff-filter" role="group" aria-label="Filter backpack by style">${btn('', 'All', bag.length, icon('chest', '#d9a521', 22))}${AFF_FILTER.map((a) =>
+    btn(a, affFilterLabel(a), n[a], icon(AFFINITY_BADGE[a].glyph, AFFINITY_BADGE[a].tint, 14))).join('')}</div>`;
+}
+/** The same style glyph, huge and faint in the style's colour, as a backpack card's background. */
+function affinityMark(it: Item): string {
+  const b = AFFINITY_BADGE[itemAffinity(it)];
+  return `<span class="aff-mark" aria-hidden="true">${icon(b.glyph, b.tint, 120)}</span>`;
 }
 /** An item's real stats as icon + value chips: implicit first (weapon power / armor), then affixes. */
 function itemStatList(it: Item, ic = 14, compact = false): string {
@@ -574,6 +592,10 @@ export class UI {
   private toastList: { node: HTMLElement; t: number; key?: string; amount: number }[] = [];
   private levelShown = false;
   private itemsKey = '';
+  /** Hero tab: backpack shows only this slot's items (set by clicking a worn slot). */
+  private bagFilter: Slot | null = null;
+  /** Hero tab: backpack shows only items of this fighting style (null = every style). */
+  private bagStyle: Affinity | null = null;
   private progressKey = '';
 
   constructor() {
@@ -654,10 +676,11 @@ export class UI {
           <h1 class="logo" data-text="Trufix">Trufix</h1>
           <nav class="menu-tabs" role="tablist" aria-label="Camp">${tabs}</nav>
           <div class="menu-meta">
+            <a class="menu-log" href="versions.html" target="_blank" rel="noopener" title="Changelog (opens in a new tab)">${icon('clock', '#aeb5c2', 20)}<span>Changelog</span></a>
             <span class="inv-wallet">
-              <span class="dia" title="Diamonds">${icon('diamond', '#7fe9ff', 18)}${wallet.diamonds}</span>
-              <span class="met" title="Metal">${icon('metal', '#c9d3e6', 18)}${wallet.metal}</span>
-              <span class="tmp" title="Tempers: one per first clear of a level on a difficulty. Raise weapon tiers at the forge.">${icon('anvil', '#ffcf5a', 18)}${loadout.tempers}</span>
+              <span class="dia" data-tip="diamonds">${icon('diamond', '#7fe9ff', 18)}${wallet.diamonds}</span>
+              <span class="met" data-tip="metal">${icon('metal', '#c9d3e6', 18)}${wallet.metal}</span>
+              <span class="tmp" data-tip="tempers">${icon('anvil', '#ffcf5a', 18)}${loadout.tempers}</span>
             </span>
             <div class="account" title="Account level">
               <b>${acc.level}</b>
@@ -871,9 +894,9 @@ export class UI {
         </section>
         <aside class="play-hero" style="--c:${hex(wpn.color)}">
           <div class="hero-view" id="hero-view" title="Drag to turn"></div>
-          <button class="play-weapon ${worn ? worn.rarity : ''}" data-tab="hero" style="--r:${worn ? LOOT_COLOR[worn.rarity] : hex(wpn.color)}" title="${worn ? `${worn.name}: ${RARITY_NAME[worn.rarity]} ${wpn.name}, ilvl ${worn.ilvl}` : `Basic ${wpn.name}`}. Change it on the Hero tab" aria-label="Weapon: ${worn ? worn.name : `Basic ${wpn.name}`}. Open Hero tab">
+          <button class="play-weapon ${worn ? worn.rarity : ''}" data-tab="hero" style="--r:${worn ? LOOT_COLOR[worn.rarity] : hex(wpn.color)}" title="${worn ? `${worn.name}: ${rarityName(worn)} ${wpn.name}, ilvl ${worn.ilvl}` : `Basic ${wpn.name}`}. Change it on the Hero tab" aria-label="Weapon: ${worn ? worn.name : `Basic ${wpn.name}`}. Open Hero tab">
             <span class="pw-art">${icon(wpn.id, undefined, 64)}</span>
-            <span class="pw-tag">${worn ? `${RARITY_NAME[worn.rarity]} · ilvl ${worn.ilvl}` : 'Basic'}</span>
+            <span class="pw-tag">${worn ? `${rarityName(worn)} · ilvl ${worn.ilvl}` : 'Basic'}</span>
           </button>
           <div class="play-hero-txt">
             <small>Your hero</small>
@@ -921,10 +944,8 @@ export class UI {
     const worn = loadout.gear.weapon;
     // Switching to a basic weapon of another kind sends the worn weapon item to the backpack.
     const bagFull = loadout.bag.length >= BAG_SIZE;
-    // Starters first, then every other weapon; locked ones show how to open them.
-    const order = [...STARTER_WEAPONS, ...(Object.keys(WEAPONS) as WeaponId[]).filter((id) => !STARTER_WEAPONS.includes(id))];
-    const basics = order.map((id) => WEAPONS[id])
-      .map((w) => {
+    // One group per talent tree (melee / ranged / arcane), starter first; locked ones show how to open them.
+    const basicBtn = (w: WeaponDef) => {
         const on = !worn && w.id === loadout.weapon;
         const lock = loadout.weaponLock(w.id);
         const blocked = !!lock || (!!worn && w.id !== worn.weapon && bagFull);
@@ -932,17 +953,20 @@ export class UI {
         <button class="weapon ${on ? 'sel' : ''} ${lock ? 'locked' : ''}" data-weapon="${w.id}" style="--c:${hex(w.color)}" aria-pressed="${on}" aria-label="Basic ${w.name}${lock ? `. Locked: ${lock}` : ''}" ${lock ? `title="Locked: ${lock}"` : ''} ${blocked ? 'aria-disabled="true"' : ''}>
           <span class="t-art art">${icon(w.id, undefined, 48)}</span>
           <b class="name">${w.name}</b>
-          ${lock ? `<small class="lock-hint">🔒 ${lock}</small>` : ''}
+          ${lock ? `<small class="lock-hint">🔒 ${lock}</small>` : '<small class="w-tag">Common · Basic</small>'}
         </button>`;
-      })
-      .join('');
+    };
+    const basics = TREES.map((t) => {
+      const ids = [t.weapon, ...t.weapons.filter((id) => id !== t.weapon)];
+      return `<h4 class="wm-tree" style="--c:${t.color}">${t.family}</h4><div class="weapons">${ids.map((id) => basicBtn(WEAPONS[id])).join('')}</div>`;
+    }).join('');
     const weaponItem = (it: Item, attrs: string, on: boolean) => {
       const lock = loadout.weaponLock(it.weapon!);
       return `
         <button class="weapon owned ${on ? 'sel' : ''} ${lock ? 'locked' : ''}" ${attrs} style="--c:${LOOT_COLOR[it.rarity]}" aria-pressed="${on}" aria-label="${it.name}, ${it.rarity} ${WEAPONS[it.weapon!].name}${lock ? `. Locked: ${lock}` : ''}" ${lock ? `title="Locked: ${lock}" aria-disabled="true"` : ''}>
           <span class="t-art art">${icon(it.weapon!, undefined, 48)}</span>
           <b class="name">${it.name}</b>
-          <small>${lock ? `🔒 ${lock}` : `${it.rarity} · ilvl ${it.ilvl}`}</small>
+          <small>${lock ? `🔒 ${lock}` : `${rarityName(it)} · ilvl ${it.ilvl}`}</small>
         </button>`;
     };
     const owned = [
@@ -958,18 +982,18 @@ export class UI {
           </div>
           ${owned ? `<h3 class="sub">Your weapons</h3><div class="weapons">${owned}</div>` : ''}
           <h3 class="sub">Basic weapons</h3>
-          <div class="weapons">${basics}</div>
+          ${basics}
           ${worn && bagFull ? '<p class="tip">Backpack full: make room before switching to a basic weapon of another kind.</p>' : ''}
         </div>
       </div>`;
 
-    // Doll slots carry data-slot, so the backpack's handlers give them tooltips and click-to-take-off.
+    // Doll slots carry data-slot, so the backpack's handlers give them tooltips; a click filters the backpack to that slot.
     const dollSlot = (sl: Exclude<Slot, 'weapon'>) => {
       const it = loadout.gear[sl];
       const tint = it ? LOOT_COLOR[it.rarity] : 'var(--dim)';
-      return `<button class="doll-slot ${it ? it.rarity : 'none'}" data-slot="${sl}" style="--r:${tint}" aria-label="${SLOT_NAME[sl]}: ${it ? `${it.name}. Click to take off` : 'empty'}">
+      return `<button class="doll-slot ${it ? it.rarity : 'none'}" data-slot="${sl}" style="--r:${tint}" aria-label="${SLOT_NAME[sl]}: ${it ? it.name : 'empty'}. Show ${SLOT_NAME[sl].toLowerCase()} items in the backpack">
           <span class="doll-ic">${it ? itemIcon(it, 22) + affinityBadge(it) : icon(SLOT_GLYPH[sl], '#6f7680', 22)}</span>
-          <span class="doll-txt"><small>${it ? `${RARITY_NAME[it.rarity]} · ilvl ${it.ilvl}` : SLOT_NAME[sl]}</small><b>${it ? it.name : 'Empty'}</b>${it ? itemStatList(it, 12, true) : ''}</span>
+          <span class="doll-txt"><small>${it ? `${rarityName(it)} · ilvl ${it.ilvl}` : SLOT_NAME[sl]}</small><b>${it ? it.name : 'Empty'}</b>${it ? itemStatList(it, 12, true) : ''}</span>
         </button>`;
     };
 
@@ -1009,7 +1033,7 @@ export class UI {
             <div class="doll-col right">${dollSlot('amulet')}${dollSlot('ring')}${dollSlot('boots')}</div>
             <button class="weapon-slot ${worn ? worn.rarity : ''}" id="open-weapons" data-open-modal="weapon-modal" style="--r:${worn ? LOOT_COLOR[worn.rarity] : hex(sel.color)}" aria-haspopup="dialog" aria-label="Weapon: ${worn ? worn.name : `Basic ${sel.name}`}. Change weapon">
               <span class="t-art">${icon(sel.id, undefined, 40)}</span>${worn && !worn.basic ? affinityBadge(worn) : ''}
-              <span class="doll-txt"><small>Weapon${worn ? ` · ${RARITY_NAME[worn.rarity]} · ilvl ${worn.ilvl}` : ''}</small><b>${worn ? worn.name : `Basic ${sel.name}`}</b>${worn && !worn.basic ? itemStatList(worn, 12) : ''}</span>
+              <span class="doll-txt"><small>Weapon${worn ? ` · ${rarityName(worn)} · ilvl ${worn.ilvl}` : ''}</small><b>${worn ? worn.name : `Basic ${sel.name}`}</b>${worn && !worn.basic ? itemStatList(worn, 12) : ''}</span>
               <span class="t-learn">Change</span>
             </button>
           </div>
@@ -1019,9 +1043,10 @@ export class UI {
           ${powers.length ? `<div class="hero-powers">${powers.map((w) => `<p class="inv-power"><b>${POWERS[w].name}</b> ${POWERS[w].desc}</p>`).join('')}</div>` : ''}
         </section>
         <section class="menu-col inv-pack hero-bag">
-          <div class="section-row"><h2 class="section">Backpack</h2><span class="points ${bagFull ? 'has' : ''}">${loadout.bag.length} / ${BAG_SIZE}</span></div>
-          <div class="hero-bag-list">${this.bagHtml(p, (it) => (it.weapon ? loadout.weaponLock(it.weapon) && `Locked: ${loadout.weaponLock(it.weapon)}` : null))}</div>
-          <p class="keys"><kbd>click</kbd> wear <kbd>right click</kbd> disenchant · discard <kbd>click</kbd> worn slot to take it off</p>
+          <div class="section-row"><h2 class="section">Backpack</h2><span class="bag-filter" id="bag-filter"></span><span class="points ${bagFull ? 'has' : ''}">${loadout.bag.length} / ${BAG_SIZE}</span></div>
+          ${affinityFilterHtml(loadout.bag)}
+          <div class="hero-bag-list"><p class="tip bag-none" hidden></p>${this.bagHtml(p, (it) => (it.weapon ? loadout.weaponLock(it.weapon) && `Locked: ${loadout.weaponLock(it.weapon)}` : null))}</div>
+          <p class="keys"><kbd>click</kbd> wear <kbd>right click</kbd> disenchant · discard <kbd>click</kbd> worn slot to filter by it</p>
         </section>
       </div>
       ${INV_POPUPS}
@@ -1084,7 +1109,7 @@ export class UI {
         + `<li class="res"><b>${biomeBadge(set.biome, 14)}</b>Resonance, with 2+ pieces in ${mixName(set.biome)}: +${Math.round(RESONANCE_DAMAGE * 100)}% damage and the 4-piece effect</li>`;
       return `
         <section class="set-panel ${st.count ? 'active' : ''}">
-          <header><h3>${biomeBadge(set.biome, 20)} ${set.name}</h3><small>${mixName(set.biome)} · ${set.affinity === 'any' ? 'Any weapon' : `${set.affinity === 'ranged' ? 'Ranged' : set.affinity === 'nova' ? 'Pulse' : 'Melee'} weapons`} · levels ${first}–${first + 1}</small><span class="set-count">${st.count}/6</span></header>
+          <header><h3>${biomeBadge(set.biome, 20)} ${set.name}</h3><small>${mixName(set.biome)} · ${set.affinity === 'any' ? 'Any weapon' : `${set.affinity === 'ranged' ? 'Ranged' : set.affinity === 'nova' ? 'Arcane' : 'Melee'} weapons`} · levels ${first}–${first + 1}</small><span class="set-count">${st.count}/6</span></header>
           <div class="set-pieces">${pieces}</div>
           <ul class="set-bonuses">${bonuses}</ul>
         </section>`;
@@ -1180,9 +1205,11 @@ export class UI {
         </div>`;
     }).join('');
     return `
-      <div class="section-row"><h2 class="section">Weapon unlocks</h2><span class="points">${open.size} / ${Object.keys(WEAPONS).length}</span></div>
-      <div class="unlocks">${rows}</div>
-      <p class="tip">Locked weapons still drop: keep them in the backpack until you open them.</p>`;
+      <section class="unlocks-panel">
+        <div class="section-row"><h2 class="section">Weapon unlocks</h2><span class="points">${open.size} / ${Object.keys(WEAPONS).length}</span></div>
+        <div class="unlocks">${rows}</div>
+        <p class="tip">Locked weapons still drop: keep them in the backpack until you open them.</p>
+      </section>`;
   }
 
   /** A weapon just opened by a challenge. */
@@ -1564,6 +1591,8 @@ export class UI {
       const d = list[i];
       if (!d) { slot.root.style.display = 'none'; continue; }
       slot.root.style.display = '';
+      // The list arrives in paint order; pin it, since pooled slots don't move in the DOM.
+      slot.root.style.zIndex = String(i + 1);
 
       let color: string;
       let iconName: IconName;
@@ -1597,7 +1626,7 @@ export class UI {
         slot.kind = keyKind;
         slot.ready = ready;
       }
-      const cls = `edge-arrow ${d.kind}${d.kind === 'boss' ? ' boss' : ''}`;
+      const cls = `edge-arrow ${d.kind}`;
       if (slot.root.className !== cls) slot.root.className = cls;
     }
   }
@@ -1737,15 +1766,15 @@ export class UI {
   /** One item cell. `attrs` carries data-bag / data-slot, which the inventory handlers key on. */
   private invCell(it: Item | null, attrs: string, empty: string, locked: (it: Item) => string | null, ic = 30): string {
     return it
-      ? `<button class="inv-cell ${it.rarity} ${attrs.startsWith('data-bag') && locked(it) ? 'locked' : ''}" ${attrs} style="--r:${LOOT_COLOR[it.rarity]}">
-          <span class="inv-ic">${itemIcon(it, ic)}</span>${affinityBadge(it)}
-          <span class="inv-txt"><b>${it.name}</b><small><em>${RARITY_NAME[it.rarity]}</em> ${it.slot === 'weapon' && it.weapon ? WEAPONS[it.weapon].name : SLOT_NAME[it.slot]} · ilvl ${it.ilvl}</small>${itemStatList(it)}</span>
+      ? `<button class="inv-cell ${it.rarity} ${attrs.startsWith('data-bag') && locked(it) ? 'locked' : ''}" ${attrs} data-aff="${itemAffinity(it)}" style="--r:${LOOT_COLOR[it.rarity]}">
+          ${affinityMark(it)}<span class="inv-ic">${itemIcon(it, ic)}</span>${affinityBadge(it, 18)}
+          <span class="inv-txt"><b>${it.name}</b><small><em>${rarityName(it)}</em></small><small>${it.slot === 'weapon' && it.weapon ? WEAPONS[it.weapon].name : SLOT_NAME[it.slot]} · ilvl ${it.ilvl}</small>${itemStatList(it)}</span>
         </button>`
       : `<div class="inv-cell empty" ${attrs}><small>${empty}</small></div>`;
   }
 
   /**
-   * Backpack grouped by slot (weapons by kind), best first inside a group. Cells keep the
+   * Backpack grouped by slot, highest item level first inside a group (then rarity). Cells keep the
    * item's real bag index, so equip / salvage still address p.bag directly.
    */
   private bagHtml(p: Player, locked: (it: Item) => string | null): string {
@@ -1754,12 +1783,12 @@ export class UI {
       s,
       idx: p.bag.map((_, i) => i).filter((i) => p.bag[i].slot === s).sort((a, b) => {
         const x = p.bag[a], y = p.bag[b];
-        return (x.weapon ?? '').localeCompare(y.weapon ?? '') || RANK[x.rarity] - RANK[y.rarity] || y.ilvl - x.ilvl;
+        return y.ilvl - x.ilvl || RANK[x.rarity] - RANK[y.rarity] || (x.weapon ?? '').localeCompare(y.weapon ?? '');
       }),
     })).filter((g) => g.idx.length);
     return groups.length
-      ? groups.map((g) => `<h4 class="inv-group">${icon(g.s === 'weapon' ? 'sword' : SLOT_GLYPH[g.s], '#8b93a7', 18)}<b>${g.s === 'weapon' ? 'Weapons' : SLOT_NAME[g.s]}</b><span>${g.idx.length}</span></h4>
-          <div class="inv-bag">${g.idx.map((i) => this.invCell(p.bag[i], `data-bag="${i}"`, '', locked, 42)).join('')}</div>`).join('')
+      ? groups.map((g) => `<h4 class="inv-group" data-group="${g.s}">${icon(g.s === 'weapon' ? 'sword' : SLOT_GLYPH[g.s], '#8b93a7', 18)}<b>${g.s === 'weapon' ? 'Weapons' : SLOT_NAME[g.s]}</b><span>${g.idx.length}</span></h4>
+          <div class="inv-bag" data-group="${g.s}">${g.idx.map((i) => this.invCell(p.bag[i], `data-bag="${i}"`, '', locked, 42)).join('')}</div>`).join('')
       : '<p class="tip">Empty. Loot lands here.</p>';
   }
 
@@ -1780,7 +1809,7 @@ export class UI {
     const pct = (v: number) => `${Math.round(v * 100)}%`;
     const rows: [string, string][] = [
       ['Weapon power', pct(p.weaponPower)],
-      ['Damage', pct(st.damageMult * p.mods.damageMult * (1 + p.styleBonus(p.weapon.kind)))],
+      ['Damage', pct(st.damageMult * p.mods.damageMult * (1 + p.styleBonus(p.weapon)))],
       ['Attack speed', `+${pct(p.mods.attackSpeed)}`],
       ['Crit', `${pct(st.critChance)} · ×${st.critMult.toFixed(1)}`],
       ['Max HP', String(Math.round(st.maxHp))],
@@ -1794,9 +1823,9 @@ export class UI {
       <div class="inv">
         <header class="inv-head"><h2>Inventory</h2>
           <span class="inv-wallet">
-            <span class="coin" title="Coins (this run)">${icon('coin', '#ffc84a', 18)}${wallet.coins}</span>
-            <span class="dia" title="Diamonds">${icon('diamond', '#7fe9ff', 18)}${wallet.diamonds}</span>
-            <span class="met" title="Metal">${icon('metal', '#c9d3e6', 18)}${wallet.metal}</span>
+            <span class="coin" data-tip="coins">${icon('coin', '#ffc84a', 18)}${wallet.coins}</span>
+            <span class="dia" data-tip="diamonds">${icon('diamond', '#7fe9ff', 18)}${wallet.diamonds}</span>
+            <span class="met" data-tip="metal">${icon('metal', '#c9d3e6', 18)}${wallet.metal}</span>
           </span></header>
         <div class="glow-rule"></div>
         <div class="inv-body">
@@ -1816,10 +1845,45 @@ export class UI {
   }
 
   /**
+   * Show only the backpack groups of `this.bagFilter` on the Hero tab, mark the chosen doll slot
+   * and fill the header chip (slot name, clear, take off). Pure DOM, so the hero preview stays put.
+   */
+  private applyBagFilter(host: HTMLElement, p: Player): void {
+    const f = this.bagFilter, a = this.bagStyle;
+    // Style filter hides single cards; a slot group with nothing left (or the wrong slot) hides whole.
+    const visible = new Map<string, number>();
+    host.querySelectorAll<HTMLElement>('.hero-bag-list .inv-bag').forEach((g) => {
+      let n = 0;
+      g.querySelectorAll<HTMLElement>('[data-aff]').forEach((c) => { c.hidden = !!a && c.dataset.aff !== a; if (!c.hidden) n++; });
+      visible.set(g.dataset.group!, (!f || g.dataset.group === f) ? n : 0);
+    });
+    let shown = 0;
+    host.querySelectorAll<HTMLElement>('.hero-bag-list [data-group]').forEach((g) => {
+      const n = visible.get(g.dataset.group!) ?? 0;
+      g.hidden = n === 0;
+      if (g.classList.contains('inv-bag')) { if (n) shown++; }
+      else { const c = g.querySelector('span'); if (c) c.textContent = String(n); }
+    });
+    host.querySelectorAll<HTMLButtonElement>('[data-aff-filter]').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.affFilter || null) === a)));
+    host.querySelectorAll<HTMLElement>('.doll-slot[data-slot]').forEach((d) => d.classList.toggle('sel', d.dataset.slot === f));
+    const none = host.querySelector<HTMLElement>('.bag-none');
+    if (none) {
+      none.hidden = !(f || a) || shown > 0;
+      const what = [a && affFilterLabel(a).toLowerCase(), f && SLOT_NAME[f].toLowerCase()].filter(Boolean).join(' ');
+      none.textContent = `No ${what} items in the backpack.`;
+    }
+    const chip = host.querySelector<HTMLElement>('#bag-filter');
+    if (chip) chip.innerHTML = f
+      ? `<button class="ghost-sm" data-filter-clear title="Show everything">${SLOT_NAME[f]} ×</button>${p.gear[f] ? `<button class="ghost-sm" data-takeoff="${f}">Take off</button>` : ''}`
+      : '';
+  }
+
+  /**
    * Click / right-click / hover behaviour for any element holding item cells (data-bag, data-slot)
    * and the INV_POPUPS tooltip + action menu: the in-run inventory and the camp's Hero tab.
    */
   private bindInventory(host: HTMLElement, p: Player, on: InventoryActions, locked: (it: Item) => string | null, camp: boolean): void {
+    if (camp) this.applyBagFilter(host, p);
     const tip = host.querySelector<HTMLElement>('.inv-tip')!;
     const menu = host.querySelector<HTMLElement>('.inv-menu')!;
     const itemAt = (t: HTMLElement): { it: Item; worn: boolean } | null => {
@@ -1843,7 +1907,22 @@ export class UI {
       }
       if (!menu.classList.contains('hidden')) { closeMenu(); if (t.closest('.inv-menu')) return; }
       if (t.closest('#inv-close')) return on.close();
+      if (t.closest('[data-filter-clear]')) { this.bagFilter = null; return this.applyBagFilter(host, p); }
+      const af = t.closest<HTMLButtonElement>('[data-aff-filter]');
+      if (af) {
+        const v = (af.dataset.affFilter || null) as Affinity | null;
+        this.bagStyle = this.bagStyle === v ? null : v; // clicking the active style again shows everything
+        return this.applyBagFilter(host, p);
+      }
+      const off = t.closest<HTMLElement>('[data-takeoff]');
+      if (off) return on.unequip(off.dataset.takeoff as Slot);
       const b = t.closest<HTMLElement>('[data-bag]'), w = t.closest<HTMLElement>('[data-slot]');
+      // Camp: a worn slot filters the backpack to its own kind (click again for everything).
+      if (camp && w) {
+        const s = w.dataset.slot as Slot;
+        this.bagFilter = this.bagFilter === s ? null : s;
+        return this.applyBagFilter(host, p);
+      }
       if (b) { if (!locked(p.bag[Number(b.dataset.bag)])) on.equip(Number(b.dataset.bag)); }
       else if (w && p.gear[w.dataset.slot as Slot]) on.unequip(w.dataset.slot as Slot);
     };

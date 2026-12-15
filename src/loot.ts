@@ -3,7 +3,7 @@
  * scaled by item level (= depth + 1), and are worn in seven slots. Legendaries add a power
  * (the old item cards: Ember, Storm Coil, Phoenix…), counted into Player.items.
  */
-import { WEAPONS, type AttackKind, type WeaponId } from './config';
+import { WEAPONS, styleOf, type Style, type WeaponId } from './config';
 import { SETS, pieceStats, type SetSlot } from './sets';
 
 export type Slot = 'weapon' | 'helm' | 'chest' | 'gloves' | 'boots' | 'amulet' | 'ring';
@@ -76,11 +76,11 @@ export const AFFIXES: Record<StatKey, AffixDef> = {
   xp: { min: 0.04, max: 0.08, growth: 0.016, pct: true, label: 'XP gain', prefix: 'Wise' },
   meleeDamage: { min: 0.06, max: 0.1, growth: 0.024, pct: true, label: 'melee damage', prefix: 'Cleaving' },
   projDamage: { min: 0.06, max: 0.1, growth: 0.024, pct: true, label: 'ranged damage', prefix: 'Deadeye' },
-  novaDamage: { min: 0.06, max: 0.1, growth: 0.024, pct: true, label: 'pulse damage', prefix: 'Thundering' },
+  novaDamage: { min: 0.06, max: 0.1, growth: 0.024, pct: true, label: 'arcane damage', prefix: 'Thundering' },
 };
 
-/** The style stat that boosts a weapon of this attack kind. */
-export const STYLE_STAT: Record<AttackKind, StatKey> = { melee: 'meleeDamage', projectile: 'projDamage', nova: 'novaDamage' };
+/** The style stat that boosts a weapon of this family (config.ts styleOf). */
+export const STYLE_STAT: Record<Style, StatKey> = { melee: 'meleeDamage', ranged: 'projDamage', nova: 'novaDamage' };
 
 /** Which affixes each slot can roll. Jewelry rolls anything. */
 const SLOT_AFFIXES: Record<Slot, StatKey[]> = {
@@ -110,7 +110,7 @@ function affixPool(slot: Slot, have: readonly StatKey[], kind?: WeaponId): PoolE
 function drawAffix(pool: PoolEntry[], rand: Rand, aimed?: WeaponId): StatKey {
   const e = pool.splice(Math.floor(rand() * pool.length), 1)[0];
   if (e !== 'style') return e;
-  return aimed && rand() < 0.5 ? STYLE_STAT[WEAPONS[aimed].kind] : STYLE_KEYS[Math.floor(rand() * STYLE_KEYS.length)];
+  return aimed && rand() < 0.5 ? STYLE_STAT[styleOf(WEAPONS[aimed])] : STYLE_KEYS[Math.floor(rand() * STYLE_KEYS.length)];
 }
 
 // ─── Legendary powers ────────────────────────────────────────

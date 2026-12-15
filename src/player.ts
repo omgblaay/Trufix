@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { WEAPONS, AUTO_DAMAGE_MULT, WEAPON_MAX_LEVEL, weaponLevelDamage, weaponLevelCooldown, type WeaponDef, type WeaponId } from './config';
+import { WEAPONS, AUTO_DAMAGE_MULT, WEAPON_MAX_LEVEL, weaponLevelDamage, weaponLevelCooldown, styleOf, type WeaponDef, type WeaponId } from './config';
 import { emptyFx, type TalentFx } from './talents';
 import { HeroRig, UPPER_LIFT, HIP_Y, THIGH, SHIN, legDrop, shoulderAt, type Pose } from './hero';
 import { sprintLeg, sprintHipOffset, gaitScale, CADENCE } from './gait';
@@ -609,12 +609,12 @@ export class Player {
   damageOf(w: WeaponDef): number {
     const auto = w === this.weapon ? 1 : AUTO_DAMAGE_MULT;
     const power = w === this.weapon ? this.weaponPower * (1 + this.talents.wDamagePct + (w.kind === 'nova' ? this.talents.wNovaDmgPct : 0)) : 1;
-    return w.damage * this.mods.damageMult * this.stats.damageMult * weaponLevelDamage(this.levelOf(w)) * auto * power * (1 + this.styleBonus(w.kind));
+    return w.damage * this.mods.damageMult * this.stats.damageMult * weaponLevelDamage(this.levelOf(w)) * auto * power * (1 + this.styleBonus(w));
   }
 
-  /** Gear damage that only counts for one attack kind (melee / ranged / pulse), e.g. from a melee set. */
-  styleBonus(kind: WeaponDef['kind']): number {
-    return this.gearApplied[STYLE_STAT[kind]];
+  /** Gear damage that only counts for one weapon family (melee / ranged / arcane), e.g. from a melee set. */
+  styleBonus(w: WeaponDef): number {
+    return this.gearApplied[STYLE_STAT[styleOf(w)]];
   }
   cooldownOf(w: WeaponDef): number {
     const talent = w === this.weapon ? this.talents.wAttackSpeed : 0;

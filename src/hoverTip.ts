@@ -28,15 +28,16 @@ export interface WorldTarget {
   priority?: number;
 }
 
-/** Static HUD copy, keyed by element id. A `title` on the element is appended as a live detail line. */
+/** Static HUD copy, keyed by element id (or by `data-tip` on menu / inventory elements). A `title` on the element is appended as a live detail line. */
 const HUD_TIPS: Record<string, Tip> = {
   'hp-lvl': { name: 'Level', desc: 'Your level this run. Every level-up offers a card pick.', color: '#ffcf5a' },
   hp: { name: 'Health', desc: 'Hit 0 and the run ends. Red orbs and green totems heal.', color: '#ff4d6d' },
   'lvl-bar': { name: 'Experience', desc: 'Fills from blue orbs foes drop. Full bar: level up.', color: '#4fc3ff' },
   coins: { name: 'Coins', desc: 'Run currency for opening chests. Lost when the run ends.', color: '#ffc84a' },
   'chest-price': { name: 'Next chest', desc: 'What the next chest costs. ✓: you can open one now. Each chest opened raises the price.', color: '#ffc84a' },
-  diamonds: { name: 'Diamonds', desc: 'Account currency, kept between runs. Spend them at the forge in camp.', color: '#7fe9ff' },
-  metal: { name: 'Metal', desc: 'Account currency, kept between runs. Only disenchanting gear gives it. Spend it at the forge in camp.', color: '#c9d3e6' },
+  diamonds: { name: 'Diamonds', desc: 'Kept between runs. Rare from foes, sure from elites and bosses, and disenchanting gear gives some.\nSpent at the Forge: craft, upgrade, enchant and temper gear.', color: '#7fe9ff' },
+  metal: { name: 'Metal', desc: 'Kept between runs. Only disenchanting gear gives it.\nSpent at the Forge: craft, upgrade, enchant and temper gear.', color: '#c9d3e6' },
+  tempers: { name: 'Tempers', desc: 'One for each first clear of a level on a difficulty.\nSpent at the Forge to raise a weapon\'s tier.', color: '#ffcf5a' },
   'hp-spell': { name: 'Spell', desc: 'Your active spell. Cast with RMB or Q.', color: '#e4c8ff' },
   spell: { name: 'Spell cooldown', desc: 'Ready when the bar is full. Cast with RMB or Q.', color: '#e4c8ff' },
   bag: { name: 'Bag', desc: 'Gear picked up this run. Open with I or Tab; a full bag leaves drops on the floor.' },
@@ -83,6 +84,20 @@ export class HoverTip {
       if (t) { key = t.id; tip = t.tip(); }
     }
 
+    this.show(dt, key, tip, mx, my);
+  }
+
+  /**
+   * Call once per frame on the menu and the inventory. Those screens take the mouse, so the element under the
+   * cursor is just elementFromPoint; anything inside a `[data-tip]` with copy in HUD_TIPS gets the same tooltip.
+   */
+  updateScreens(dt: number, mx: number, my: number): void {
+    const e = document.elementFromPoint(mx, my)?.closest<HTMLElement>('[data-tip]') ?? null;
+    const tip = e ? HUD_TIPS[e.dataset.tip!] ?? null : null;
+    this.show(dt, tip ? e : null, tip, mx, my);
+  }
+
+  private show(dt: number, key: unknown, tip: Tip | null, mx: number, my: number): void {
     // Already showing a tip: hop straight to the next target instead of waiting again.
     if (key !== this.key) { this.key = key; this.held = this.shown && key ? DELAY : 0; }
     else this.held += dt;

@@ -8,10 +8,11 @@
  */
 import type { PowerId, Slot, StatKey } from './loot';
 import type { BiomeMix } from './biomes';
+import type { Style } from './config';
 
 export type SetSlot = Exclude<Slot, 'weapon'>;
 /** What weapon style a set favours. */
-export type Affinity = 'melee' | 'ranged' | 'nova' | 'any';
+export type Affinity = Style | 'any';
 
 export interface SetBonus {
   stats: { stat: StatKey; value: number }[];
@@ -45,7 +46,7 @@ const EFFECTS = [
   'Stand still 1 s to take root: regenerate 2% HP/s and reflect 50% of damage taken',
   'Ranged kills loose 2 homing sparks at nearby foes',
   'Every 4th melee hit is a critical execution',
-  'Every 3rd nova hit arcs to 2 nearby foes',
+  'Every 3rd arcane hit arcs to 2 nearby foes',
   'Critical hits mark foes for 4 s: marked foes take 25% more damage',
   'Below 40% HP: lifesteal doubled, and foes near you burn',
   'Dashing leaves a void rift that pulls foes in for 2 s',

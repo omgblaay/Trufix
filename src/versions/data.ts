@@ -26,37 +26,37 @@ export interface Version {
 export const VERSIONS: Version[] = [
   {
     id: 'v01', day: 9, label: 'v0.1', name: 'Prototyp', time: '12:55–13:05',
-    summary: 'Pierwszy grywalny szkielet: pikselowana arena 3D, pudełkowy bohater, 6 broni, 5 typów wrogów, karty ulepszeń i talenty meta.',
+    summary: 'Pierwszy grywalny szkielet: pikselowana arena 3D. Pudełkowy bohater i 6 broni. 5 typów wrogów. Karty ulepszeń przy level-upie i talenty meta między runami.',
     prompts: [],
   },
   {
     id: 'v02', day: 9, label: 'v0.2', name: 'Czytelność i horda', time: '13:29–14:15',
-    summary: 'HUD z czarnych gradientów i świecących linii, paski HP nad głowami, ikony zamiast tekstu, nowy font i ekran startowy. Dużo więcej wrogów.',
+    summary: 'HUD z czarnych gradientów i świecących linii. Paski HP nad głowami. Ikony zamiast tekstu. Nowy font i ekran startowy. Dużo więcej wrogów.',
     prompts: ['display hp above enemies and player', 'less text - more images', 'there should be WAY WAY more enemies', 'maybe 300/stage but limit them to be spawned at once'],
   },
   {
     id: 'v03', day: 9, label: 'v0.3', name: 'Arsenał i bohater', time: '14:16–14:56',
-    summary: '15 broni i auto-bronie, nowy bohater ze średniowiecznie-nowoczesną koroną, „juice” trafień, mapa 72×72 bez krawędzi ze wspinaczką, 15-minutowe poziomy, elity, klejnoty i skrzynie.',
+    summary: '15 broni i auto-bronie. Nowy bohater ze średniowiecznie-nowoczesną koroną. „Juice” trafień. Mapa 72×72 bez krawędzi, ze wspinaczką po ścianach. Poziomy po 15 minut. Elity, klejnoty i skrzynie.',
     prompts: ['add total of 15 weapons to the game', 'make the player more animated, so that it leans when attacks', 'add its a crown which is medieval with parts that are modern', 'any height walls can be climbed', 'add zombie walking alike animations to mobs'],
   },
   {
     id: 'v04', day: 9, label: 'v0.4', name: 'Ruch i ciężar', time: '15:00–16:00',
-    summary: 'Pierwszy prawdziwy sprint z pozami kluczowymi, nogi idą w stronę ruchu a tors w stronę ataku, miecz ciągnięty jak u ciężkiego wojownika, minimapa, totemy, wrogowie-„creepery”, front flip zamiast skoku.',
+    summary: 'Pierwszy prawdziwy sprint z pozami kluczowymi. Nogi idą w stronę ruchu, a tors w stronę ataku. Miecz ciągnięty jak u ciężkiego wojownika. Minimapa i totemy. Wrogowie-„creepery”. Front flip zamiast skoku.',
     prompts: ['legs move the same direction the players attack in', 'legs should be longer', 'the hand that drags the sword should be really more straight', 'disable jump - make the player jump of higher edges with a front flip'],
   },
   {
     id: 'v05', day: 9, label: 'v0.5', name: 'Polish i czary', time: '16:01–16:55',
-    summary: 'Czary per broń, nowe zamachy dla każdej broni białej, oteksturowane modele broni, połączone kończyny bohatera, ataki obszarowe bossów, większy HUD i animacje level-upu.',
+    summary: 'Własne czary dla każdej broni. Nowe zamachy dla każdej broni białej. Oteksturowane modele broni. Połączone kończyny bohatera. Ataki obszarowe bossów. Większy HUD i animacje level-upu.',
     prompts: ['Prepare original spell for each', 'rework swinging animations for each white weapon', 'rework all weapons models, make them more textured', 'make the player model with connected elements', 'make the running animation slower, so it feels more heavy'],
   },
   {
     id: 'v06', day: 9, label: 'v0.6', name: 'Redukcja i detal', time: '21:18–22:05',
-    summary: 'Arsenał przycięty z 15 do 11 broni (bez laserów), 3 aktywne + 3 pasywne czary na broń, bardziej szczegółowe modele broni, naturalniejsze animacje, wyższe poziomy mapy.',
+    summary: 'Arsenał przycięty z 15 do 11 broni, bez laserów. 3 aktywne i 3 pasywne czary na broń. Bardziej szczegółowe modele broni. Naturalniejsze animacje. Wyższe poziomy mapy.',
     prompts: ['I feel like there are too many weapons... definitely get rid of laser weapons', 'Make the weapons models more detailed', 'Make the player animations more natural'],
   },
   {
     id: 'v07', day: 10, label: 'v0.7', name: 'Balans i czytelność', time: '08:10–09:38',
-    summary: 'Pierwsza runda balansu (gracz za silny już na 2. etapie), wzrost statystyk przy level-upie i bazowy lifesteal 0,3%. Portal zamiast teleportu po bossie, wyszarzone skrzynie bez klejnotów, animacja zbierania klejnotów i XP do licznika, podziałka na pasku HP, przebudowane karty (rzadkość, „10 → 15”), linia celowania z celownikiem, czytelniejsze piętra mapy. Powstaje też ta strona.',
+    summary: 'Pierwsza runda balansu (gracz za silny już na 2. etapie), wzrost statystyk przy level-upie i bazowy lifesteal 0,3%. Portal zamiast teleportu po bossie. Wyszarzone skrzynie, gdy brak klejnotów. Klejnoty i XP lecą do licznika. Podziałka na pasku HP. Przebudowane karty z rzadkością i „10 → 15”. Linia celowania z celownikiem. Czytelniejsze piętra mapy. Powstaje też ta strona.',
     prompts: ['we need to wrok on a balance… at already 2nd stage every mob is easy to defeat including bosses', 'after killing stage boss… we need to open a portal (show it first closed/disabled)', 'when picking up diamonds add a animation where they move from player model to the hud position', 'the map vary way too much in levels… its hard to tell (feel) where exactly the player model is', 'rework the cards view - make the cards bigger', 'add a slight dashed line or aiming, the dashes should be a gradient', 'player should also have a very slight lifesteal as base stat - maybe 0,3%'],
   },
   {
@@ -81,8 +81,8 @@ export const VERSIONS: Version[] = [
   },
   {
     id: 'v12', day: 15, label: 'v1.2', name: 'Talenty i menu', time: '09:38–12:55 (obecna)', commits: ['0f22211', '1039770', '3b7da43', '141c7c6'],
-    summary: 'Talenty meta zastąpione trzema drzewkami broni (Blade / Hunt / Arcana) z bronią startową każde, presetami i sokołem-zwiadowcą w Hunt; 4 bronie odblokowuje drzewko, 4 wyzwania konta. Zmaksowana karta daje aurę (m.in. Aegis: 3 tarcze, Rune Well: XP z daleka), a każda wzięta karta obniża szansę na kolejną o 15%. Większy hitbox broni dystansowych, kontur modeli bohatera i wrogów. Nowy, gładszy model bohatera z większą koroną. Menu na cały ekran: logo → lista przycisków → konto; w Graj bohater z konturem, drzewko i broń, trudność jako suwak, portrety wrogów z kartami % tłumu, linia bossów z kropkami etapów. Karty przedmiotów z podglądem statystyk, ikoną stylu (melee / dystans) i ostrzeżeniem o niedopasowanej broni.',
-    prompts: ['currently no upgrades happen when leveling up, each statistic should have nore level to progress but smaller upgrades', 'ranged weapons should have slightly bigger hitbox', 'add models outlines (players and enemies)', 'make a weapon talents tree  melee, ranged, spelss (or something similar) pick 3 base weapons', 'weapons should be unlocked via talent trees, or challenges', 'rebuild menu, make it use whole screen, menu options should be a list of buttons, more visible', 'dufficulty of level should be a slider with stops not a go to modal', 'change the % line for foes into the cards % with based on their crowd %', 'add a warining if you have more melee build and non melee weapon picked'],
+    summary: 'Talenty meta zastąpione trzema drzewkami broni (Blade / Hunt / Arcana) z bronią startową każde, presetami i sokołem-zwiadowcą w Hunt; 4 bronie odblokowuje drzewko, 4 wyzwania konta. Zmaksowana karta daje aurę (m.in. Aegis: 3 tarcze, Rune Well: XP z daleka), a każda wzięta karta obniża szansę na kolejną o 15%. Większy hitbox broni dystansowych, kontur modeli bohatera i wrogów. Nowy, gładszy model bohatera z większą koroną. Menu na cały ekran: logo → lista przycisków → konto; w Graj bohater z konturem, drzewko i broń, trudność jako suwak, portrety wrogów z kartami % tłumu, linia bossów z kropkami etapów. Karty przedmiotów z podglądem statystyk, ikoną stylu (melee / dystans) i ostrzeżeniem o niedopasowanej broni. Repeater wolniejszy, ale z mocniejszymi bełtami (19 dmg co 0,55 s zamiast 13 co 0,32 s), bo z talentami Hunt był za silny; Bolt Storm ×0,7, żeby nie urósł razem z bazą.',
+    prompts: ['currently no upgrades happen when leveling up, each statistic should have nore level to progress but smaller upgrades', 'ranged weapons should have slightly bigger hitbox', 'add models outlines (players and enemies)', 'make a weapon talents tree  melee, ranged, spelss (or something similar) pick 3 base weapons', 'weapons should be unlocked via talent trees, or challenges', 'rebuild menu, make it use whole screen, menu options should be a list of buttons, more visible', 'dufficulty of level should be a slider with stops not a go to modal', 'change the % line for foes into the cards % with based on their crowd %', 'add a warining if you have more melee build and non melee weapon picked', 'repeater is tooo op (or maybe ist due to talents) it should hit harder but not that often at the beginning'],
   },
 ];
 
@@ -486,6 +486,7 @@ export const MECHANICS_TABLE: { label: string; values: Partial<Record<VersionId,
   { label: 'Momentum', values: { v10: '0→1 w 3 s ruchu: +30% prędkości, +20% dmg' } },
   { label: 'Poziomy postaci', values: { v01: 'karty statystyk przy level-upie', v03: 'auto-bronie na lv 5 i 10', v05: 'animacja level-upu, karty od dołu', v07: 'level-up lekko podnosi statystyki bazowe', v08: 'auto-bronie usunięte', v12: 'więcej poziomów kart, mniejsze skoki; każda wzięta karta ×0.85 szansy' } },
   { label: 'Poziomy broni', values: { v03: '1–5', v05: '1–6 + czary', v06: 'lv 3: 1 z 3 aktywnych, lv 6: 1 z 3 pasywnych' } },
+  { label: 'Balans broni', values: { v07: 'pierwsza runda balansu', v08: 'krótszy zasięg broni', v12: 'Repeater: 13 dmg / 0,32 s → 19 dmg / 0,55 s (−15% DPS), Bolt Storm ×0,7' } },
   { label: 'Ekonomia', values: { v01: 'XP + konto XP na talenty', v03: 'klejnoty (9% szans), elity → skrzynie', v04: 'większy zasięg XP, totemy leczenia', v06: 'skrzynie co 25 s, maks. 4', v07: 'skrzynia bez klejnotów wyszarzona', v08: 'monety (run) + diamenty (globalne), rozbieranie', v09: 'tokeny z pierwszych przejść → tiery broni', v11: 'waluty w jednym miejscu + metal', v12: 'punkty talentów z poziomów konta, presety drzewek' } },
   { label: 'Przedmioty', values: { v08: '7 slotów, 4 rzadkości, afiksy, moce legendarne', v09: '10 setów × 6 części, bonusy 2/4/6', v10: 'efekty 4-części + rezonans w biomie' } },
   { label: 'Lifesteal', values: { v07: 'bazowy 0,3%, płaski', v08: 'leczenie maks. 4% max HP/s, dzielone przez skalę głębokości' } },

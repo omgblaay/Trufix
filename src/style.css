@@ -188,6 +188,10 @@ kbd { font: inherit; font-size: 11px; color: var(--ink); padding: 0 5px; border:
 .edge-arrow .arr .px { display: block; width: 34px; height: 34px; filter: drop-shadow(0 0 4px color-mix(in srgb, var(--c) 70%, transparent)); }
 .edge-arrow.boss .arr { width: 68px; height: 68px; margin: -34px 0 0 -34px; }
 .edge-arrow.boss .arr .px { width: 42px; height: 42px; }
+/* The way out: biggest marker, with a stronger ring and glow so it reads over any arrows it lands on. */
+.edge-arrow.portal .arr { width: 84px; height: 84px; margin: -42px 0 0 -42px; box-shadow: 0 0 0 3px var(--c), 0 0 26px color-mix(in srgb, var(--c) 65%, transparent); }
+.edge-arrow.portal .arr .px { width: 54px; height: 54px; }
+.edge-arrow.portal .dist { top: 46px; font-size: 15px; }
 .edge-arrow .dist { position: absolute; left: 50%; top: 32px; transform: translateX(-50%); font: 700 13px/1 var(--display); color: var(--c); text-shadow: 0 0 3px #000, 1px 1px 0 #000, 0 0 8px rgba(0,0,0,0.8); white-space: nowrap; }
 #hud-bottom { position: absolute; left: 0; right: 0; bottom: 0; height: 190px; padding: 0 28px 44px; gap: 22px; display: flex; align-items: flex-end; justify-content: flex-end; background: linear-gradient(transparent, rgba(0, 0, 0, 0.55) 55%, #000); }
 /* Health: spell cooldown above, then lvl | bar | diamonds, then XP below. Bar layers: trail (lost HP) → fill → 10hp ticks → 100hp ticks → text. */
@@ -236,7 +240,7 @@ kbd { font: inherit; font-size: 11px; color: var(--ink); padding: 0 5px; border:
 #sheet { position: absolute; right: 20px; top: 170px; max-height: calc(100% - 290px); width: 260px; display: flex; flex-direction: column; gap: 10px; font-size: 14px; pointer-events: none; }
 .sheet-card { flex: none; display: flex; flex-direction: column; gap: 5px; padding: 10px 14px 12px; background: rgba(0, 0, 0, 0.55); border: 1px solid rgba(255, 207, 90, 0.12); border-radius: 4px; }
 .sheet-card.buffs { flex: 0 1 auto; min-height: 0; overflow: hidden; -webkit-mask-image: linear-gradient(#000 calc(100% - 18px), transparent); mask-image: linear-gradient(#000 calc(100% - 18px), transparent); }
-#sheet h3 { margin: 0 0 3px; font: 600 13px/1 var(--display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--seam); opacity: 0.8; }
+#sheet h3 { margin: 0 0 3px; font: 600 13px/1 var(--display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim); }
 .s-row { display: flex; align-items: center; gap: 8px; min-height: 24px; color: #aeb5bb; white-space: nowrap; }
 .s-row .px { flex: none; }
 .s-row span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -276,12 +280,13 @@ kbd { font: inherit; font-size: 11px; color: var(--ink); padding: 0 5px; border:
 /* Auto margins (not place-items) centre the child but let it scroll from the top when it is taller than the screen. */
 .screen { position: fixed; inset: 0; display: grid; overflow-y: auto; padding: 24px; background: radial-gradient(ellipse 70% 60% at 50% 45%, rgba(0, 0, 0, 0.55), #000 85%); }
 .screen > * { margin: auto; }
-#menu { padding: clamp(20px, 5vh, 56px) clamp(24px, 6vw, 112px); background: linear-gradient(rgba(0, 0, 0, 0.2), rgba(0, 0, 0, 0.85) 38%, #000 70%); }
+/* Menu gray is lifted: the global #6f7680 is only ~4.3:1 on black, too faint for 11-12px labels. HUD keeps the darker one. */
+#menu { --dim: #9aa2ac; padding: clamp(16px, 3.5vh, 36px) clamp(16px, 3vw, 48px); background: linear-gradient(rgba(0, 0, 0, 0.2), rgba(0, 0, 0, 0.85) 38%, #000 70%); }
 
 /* Menu: full screen. Header row (logo | tab buttons | account), tab body fills the rest, footer on Play only. */
 /* Fixed to the screen height (scrolls as a whole only below 560px); panels inside fill what is left and scroll themselves. */
 #menu > .menu-wrap { margin: 0; width: 100%; height: 100%; min-height: 560px; }
-.menu-wrap { display: flex; flex-direction: column; gap: clamp(20px, 4vh, 44px); }
+.menu-wrap { display: flex; flex-direction: column; gap: clamp(12px, 2vh, 20px); } /* header → sections: a step above --panel-gap */
 .menu-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: clamp(16px, 2.5vw, 36px); }
 @media (max-width: 1600px) { .menu-head { grid-template-columns: auto auto; justify-content: space-between; } .menu-head .menu-tabs { grid-column: 1 / -1; grid-row: 2; } }
 h1 { font-size: clamp(34px, min(5vw, 7vh), 64px); line-height: 1; letter-spacing: 0.02em; color: #fff6e0; text-shadow: 0 0 2px #fff, 0 0 24px rgba(255, 207, 90, 0.55); }
@@ -291,7 +296,7 @@ h1 { font-size: clamp(34px, min(5vw, 7vh), 64px); line-height: 1; letter-spacing
 .menu-main { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: clamp(20px, 3vw, 40px); align-items: start; }
 .menu-col { min-width: 0; display: flex; flex-direction: column; gap: clamp(8px, 1.4vh, 12px); }
 @media (max-width: 900px) { .menu-main { grid-template-columns: 1fr; } }
-h2.section { font-size: 14px; letter-spacing: 0.09em; text-transform: uppercase; color: var(--seam); text-shadow: 0 0 8px rgba(255, 207, 90, 0.5); }
+h2.section { font-size: 14px; letter-spacing: 0.09em; text-transform: uppercase; color: var(--ink); }
 .section-row { display: flex; align-items: baseline; gap: 16px; }
 
 /* Hero stats: 5×2 tiles, label over value. */
@@ -304,17 +309,19 @@ h2.section { font-size: 14px; letter-spacing: 0.09em; text-transform: uppercase;
 .stat.up b { color: var(--gold); text-shadow: 0 0 8px rgba(255, 207, 90, 0.5); }
 
 /* Weapons: same card surface as talents, icon over name; the picked one lights up in its colour. */
-.weapons { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.weapons { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
 @media (max-width: 560px) { .weapons { grid-template-columns: repeat(3, 1fr); } }
 .weapon, .talent { background: linear-gradient(100deg, color-mix(in srgb, var(--c) 7%, #0b0d10), #0b0d10 45%); border: 1px solid rgba(255, 255, 255, 0.07); border-radius: 5px; transition: border-color 0.12s, transform 0.12s, box-shadow 0.12s; }
-.weapon { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: clamp(5px, 0.8vh, 8px) 4px; text-align: center; }
-.weapon .t-art { width: 56px; height: 56px; }
-.weapon .t-art { opacity: 0.6; transition: opacity 0.12s; }
-.weapon .name { font-family: var(--display); font-size: 14px; font-weight: 600; line-height: 1.1; color: #b9c0c6; }
+.weapon { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: clamp(5px, 0.8vh, 8px) 4px; text-align: center; }
+.weapon .t-art { width: 56px; height: 56px; margin-bottom: 8px; background: none; border: 0; }
+.weapon .t-art { opacity: 1; transition: opacity 0.12s; }
+.weapon .name { font-family: var(--display); font-size: 14px; font-weight: 600; line-height: 1.1; color: var(--ink); }
+/* Pickable weapons: a visible frame; locked ones (below) drop to a faint dashed outline. */
+.weapon:not(.locked) { border-color: rgba(255, 255, 255, 0.18); }
 .weapon:hover { border-color: color-mix(in srgb, var(--c) 40%, transparent); }
 .weapon:hover .t-art { opacity: 0.9; }
-.weapon.sel { border-color: var(--c); background: linear-gradient(100deg, color-mix(in srgb, var(--c) 18%, #0b0d10), #0b0d10 70%); box-shadow: 0 0 0 1px color-mix(in srgb, var(--c) 35%, transparent), 0 4px 18px -6px var(--c); }
-.weapon.sel .t-art { opacity: 1; filter: drop-shadow(0 0 5px var(--c)); }
+.weapon.sel { border-color: var(--c); background: linear-gradient(100deg, color-mix(in srgb, var(--c) 18%, #0b0d10), #0b0d10 70%); box-shadow: 0 0 0 1px color-mix(in srgb, var(--c) 35%, transparent); }
+.weapon.sel .t-art { opacity: 1; }
 .weapon.sel .name { color: var(--c); }
 .blurb { min-height: 1.4em; text-align: center; color: color-mix(in srgb, var(--c) 55%, var(--ink)); font-size: 14px; }
 
@@ -451,7 +458,7 @@ h2.section { font-size: 14px; letter-spacing: 0.09em; text-transform: uppercase;
 
 /* Pause & game over */
 .center-stack { width: min(440px, 100%); display: flex; flex-direction: column; align-items: center; gap: 18px; text-align: center; }
-.center-stack h2 { font-size: 48px; text-shadow: 0 0 20px rgba(255, 207, 90, 0.5); }
+.center-stack h2 { font-size: 48px; color: var(--ink); text-shadow: 0 2px 0 rgba(0, 0, 0, 0.6); }
 h2.dead { color: #ffb3aa; text-shadow: 0 0 22px rgba(255, 90, 74, 0.8); }
 .depth { display: flex; align-items: center; gap: 14px; color: var(--dim); font-size: 13px; }
 .stats { display: flex; gap: 28px; }
@@ -605,8 +612,13 @@ h2.dead { color: #ffb3aa; text-shadow: 0 0 22px rgba(255, 90, 74, 0.8); }
 }
 .modal-box h3.sub { font: 600 12px/1 var(--display); letter-spacing: 0.07em; text-transform: uppercase; color: var(--dim); margin-top: 4px; }
 .weapon.owned .name { color: var(--c); }
-.weapon.owned small { font-size: 10px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--dim); }
-.weapon[aria-disabled="true"] { opacity: 0.35; cursor: not-allowed; }
+/* Weapon picker: neutral chrome (no gold), basics grouped by talent tree. */
+#weapon-modal .modal-box { border-color: rgba(255, 255, 255, 0.12); }
+#weapon-modal h2.section { color: var(--ink); text-shadow: none; }
+.wm-tree { display: flex; align-items: center; gap: 8px; margin-top: 6px; font: 600 11px/1 var(--display); letter-spacing: 0.08em; text-transform: uppercase; color: #aeb5c2; }
+.wm-tree::before { content: ''; width: 8px; height: 8px; border-radius: 2px; background: var(--c); }
+.weapon.owned small, .weapon .w-tag { font-size: 10px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--dim); }
+.weapon[aria-disabled="true"]:not(.locked) { opacity: 0.35; cursor: not-allowed; }
 .inv-cell.locked { opacity: 0.45; cursor: not-allowed; }
 .inv-bag { grid-template-columns: repeat(4, 1fr); max-height: 58vh; overflow-y: auto; }
 .inv-body { grid-template-columns: 240px 1fr 240px; }
@@ -625,6 +637,7 @@ h2.dead { color: #ffb3aa; text-shadow: 0 0 22px rgba(255, 90, 74, 0.8); }
 .inv-txt { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .inv-txt b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .inv-txt em { font-style: normal; color: var(--r); }
+.inv-txt small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .inv-cell.legendary .inv-ic { box-shadow: inset 0 0 0 1px var(--r), 0 0 10px rgba(255, 138, 42, 0.35); }
 .tip-head { display: flex; gap: 10px; align-items: center; margin-bottom: 6px; }
 .tip-ic { flex: none; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 3px; background: rgba(255, 255, 255, 0.04); box-shadow: inset 0 0 0 1px var(--r); }
@@ -640,8 +653,32 @@ h2.dead { color: #ffb3aa; text-shadow: 0 0 22px rgba(255, 90, 74, 0.8); }
 .inv-group { display: flex; align-items: center; gap: 7px; margin: 10px 0 7px; font: 700 10px var(--display); letter-spacing: 0.07em; text-transform: uppercase; color: var(--dim); border-bottom: 1px solid rgba(255, 255, 255, 0.07); padding-bottom: 3px; }
 .inv-group b { font: inherit; }
 .inv-group span { margin-left: auto; opacity: 0.6; }
+.bag-filter { display: inline-flex; gap: 6px; margin-left: auto; }
+.bag-filter:empty { display: none; }
+.hero-bag-list [hidden] { display: none; }
+.bag-filter button { padding: 4px 10px; border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 3px; color: var(--ink); font: 600 13px var(--display); background: rgba(255, 255, 255, 0.04); cursor: pointer; }
+.bag-filter button:hover { border-color: var(--gold); }
+.bag-filter + .points { margin-left: 0; }
+/* Backpack style filter: five equal tiles on one row (icon over label, count in the corner); one pressed at a time, All clears it. */
+.aff-filter { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin: 6px 0 10px; }
+.aff-filter-btn { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-width: 0; min-height: 60px; padding: 8px 6px; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 5px; background: #0b0d10; color: var(--dim); font: 700 14px var(--display); cursor: pointer; }
+.aff-filter-btn svg { width: 22px; height: 22px; }
+.aff-filter-btn span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.aff-filter-btn small { position: absolute; top: 4px; right: 5px; font: 600 11px var(--font); opacity: 0.6; }
+.aff-filter-btn:hover:not(:disabled) { color: var(--ink); border-color: rgba(255, 207, 90, 0.35); }
+.aff-filter-btn[aria-pressed='true'] { color: var(--gold); border-color: var(--gold); background: rgba(255, 207, 90, 0.08); box-shadow: 0 0 14px -4px rgba(255, 207, 90, 0.6); }
+.aff-filter-btn[aria-pressed='true'] small { opacity: 1; }
+.aff-filter-btn:disabled { opacity: 0.35; cursor: default; }
+#menu .aff-filter-btn { font-size: 16px; min-height: 68px; }
+#menu .aff-filter-btn small { font-size: 12px; }
+/* Short or stacked layouts: icon beside the label, so the item list keeps its room. */
+@media (max-width: 900px), (max-height: 760px) {
+  .aff-filter-btn, #menu .aff-filter-btn { flex-direction: row; gap: 6px; min-height: 44px; padding: 6px 4px; font-size: 15px; }
+  .aff-filter-btn svg { width: 18px; height: 18px; flex: none; }
+}
+.doll-slot.sel { background: rgba(255, 255, 255, 0.1); border-color: var(--gold); box-shadow: inset 0 0 0 1px var(--gold); }
 /* Bigger cards in the backpack than on the doll: they're what you scan and compare. */
-.inv-pack .inv-bag { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
+.inv-pack .inv-bag { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .inv-pack .inv-cell { min-height: 72px; padding: 10px 12px; gap: 12px; }
 .inv-pack .inv-ic { width: 52px; height: 52px; }
 .inv-pack .inv-cell b { font-size: 16px; }
@@ -653,6 +690,9 @@ h2.dead { color: #ffb3aa; text-shadow: 0 0 22px rgba(255, 90, 74, 0.8); }
 /* ─── Camp tabs ─────────────────────────────────────────────── */
 .menu-meta { display: flex; align-items: center; gap: 22px; }
 .menu-meta .account { padding-bottom: 0; }
+.menu-log { display: inline-flex; align-items: center; gap: 8px; padding: 10px 16px; font: 700 15px var(--display); letter-spacing: 0.08em; text-transform: uppercase; color: #aeb5c2; text-decoration: none;
+  border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 4px; transition: color 0.12s, border-color 0.12s; }
+.menu-log:hover, .menu-log:focus-visible { color: var(--ink); border-color: rgba(255, 255, 255, 0.35); }
 .menu-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
 .menu-tab { position: relative; display: inline-flex; align-items: center; gap: 10px; padding: 11px 16px; font: 700 16px var(--display); letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink);
   background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 4px; transition: color 0.12s, border-color 0.12s, background 0.12s; }
@@ -675,6 +715,13 @@ h2.dead { color: #ffb3aa; text-shadow: 0 0 22px rgba(255, 90, 74, 0.8); }
 .tab-hero .hero-bag { max-height: none; overflow: hidden; }
 .hero-bag-list { flex: 1 1 0; min-height: 0; overflow-y: auto; padding-right: 4px; }
 .hero-powers { display: flex; flex-direction: column; }
+/* Stacked (one column): the window-tall tab can't split its height between two columns (the backpack
+   list got 0px), so the tab scrolls as one page and each column takes its natural height. */
+@media (max-width: 900px) {
+  .tab-hero .menu-main { grid-template-rows: none; align-items: start; min-height: 0; overflow-y: auto; padding-right: 4px; }
+  .tab-hero .menu-col, .tab-hero .hero-bag { overflow: visible; }
+  .hero-bag-list { flex: none; overflow: visible; }
+}
 
 /* Forge */
 .forge-tab { display: flex; flex-direction: column; gap: 10px; }
@@ -694,9 +741,11 @@ h2.dead { color: #ffb3aa; text-shadow: 0 0 22px rgba(255, 90, 74, 0.8); }
 .talents-tab { display: flex; flex-direction: column; gap: 10px; }
 
 /* Locked weapons in the picker */
-.weapon.locked { opacity: 0.55; cursor: not-allowed; }
-.weapon.locked .art { filter: grayscale(0.8); }
-.weapon .lock-hint { font-size: 10px; color: var(--dim); text-align: center; line-height: 1.2; }
+.weapon.locked { cursor: not-allowed; background: #0b0d10; border-style: dashed; border-color: rgba(255, 255, 255, 0.08); }
+.weapon.locked .art { opacity: 0.3; }
+.weapon.locked .name { color: var(--dim); }
+.weapon.locked .art { filter: grayscale(1); }
+.weapon .lock-hint { font-size: 12px; color: #9aa2ae; text-align: center; line-height: 1.3; }
 
 /* Unlock nodes: a diamond, so they read as rewards rather than stats */
 .tnode.unlock .tn-ic { border-radius: 6px; transform: rotate(45deg); }
@@ -729,7 +778,7 @@ h2.dead { color: #ffb3aa; text-shadow: 0 0 22px rgba(255, 90, 74, 0.8); }
 .trees { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 @media (max-width: 900px) { .trees { grid-template-columns: 1fr; } }
 .tree { display: flex; flex-direction: column; gap: 8px; padding: 10px 10px 14px; border: 1px solid rgba(255, 255, 255, 0.07); border-radius: 6px;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--c) 8%, #0b0d10), #0b0d10 40%); }
+  background: linear-gradient(180deg, color-mix(in srgb, var(--c) 10%, transparent), transparent 40%), var(--panel-bg); }
 .tree-head { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; align-items: center; gap: 10px; }
 .tree-head b { display: block; font: 700 17px var(--display); color: var(--c); letter-spacing: 0.04em; }
 .tree-head small { display: block; font-size: 11px; color: var(--dim); }
@@ -897,7 +946,10 @@ h2.won { color: var(--gold); text-shadow: 0 0 18px rgba(255, 207, 90, 0.5); }
   .edge-arrow .arr .px { width: 22px; height: 22px; }
   .edge-arrow.boss .arr { width: 42px; height: 42px; margin: -21px 0 0 -21px; }
   .edge-arrow.boss .arr .px { width: 26px; height: 26px; }
+  .edge-arrow.portal .arr { width: 52px; height: 52px; margin: -26px 0 0 -26px; box-shadow: 0 0 0 2px var(--c), 0 0 16px color-mix(in srgb, var(--c) 65%, transparent); }
+  .edge-arrow.portal .arr .px { width: 34px; height: 34px; }
   .edge-arrow .dist { top: 20px; font-size: 10px; }
+  .edge-arrow.portal .dist { top: 29px; font-size: 11px; }
 }
 body.touch #game { cursor: default; }
 
@@ -1161,7 +1213,6 @@ h1.logo::after {
 #menu .inv-group { font-size: 12px; }
 #menu .inv-pack .inv-cell b { font-size: 17px; }
 #menu .inv-pack .inv-cell small { font-size: 13px; }
-#menu .inv-pack .inv-bag { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
 
 /* Item tooltip (hover in the backpack and on worn gear) */
 #menu .inv-tip { width: 300px; font-size: 15px; }
@@ -1195,7 +1246,7 @@ h1.logo::after {
 
 /* Play: the hero (same outlined 3D preview as the Hero tab) in its own column beside the level. */
 .play-hero { display: flex; flex-direction: column; gap: 12px; min-height: 0; padding: 14px; border-radius: 4px; border: 1px solid rgba(255, 255, 255, 0.07);
-  background: radial-gradient(ellipse 65% 50% at 50% 40%, color-mix(in srgb, var(--c) 30%, #3a4150), transparent 75%), rgba(255, 255, 255, 0.03); }
+  background: radial-gradient(ellipse 65% 50% at 50% 40%, color-mix(in srgb, var(--c) 30%, #3a4150), transparent 75%), var(--panel-bg); }
 .play-hero .hero-view { flex: 1 1 auto; min-height: 220px; height: auto; }
 .play-hero-txt { display: flex; flex-direction: column; align-items: center; gap: 3px; text-align: center; }
 .play-hero-txt small { font-size: 12px; letter-spacing: 0.07em; text-transform: uppercase; color: var(--dim); }
@@ -1317,14 +1368,14 @@ h1.logo::after {
 #menu .foe b { font-size: 13px; white-space: nowrap; }
 
 /* Item stat chips in bag cells and worn (doll) slots: same icon + text language as the Play drop cards. */
-.item-stats { list-style: none; margin: 3px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 1px 9px; font-size: 12px; line-height: 1.3; color: #c9cfd9; text-transform: none; letter-spacing: 0; }
+.item-stats { list-style: none; margin: 3px 0 0; padding: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; font-size: 12px; line-height: 1.3; color: #c9cfd9; text-transform: none; letter-spacing: 0; }
 .item-stats li { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .item-stats svg { flex: none; }
 #menu .inv-pack .item-stats { font-size: 13px; }
-.doll-txt .item-stats { font-size: 11px; gap: 0 7px; margin-top: 2px; }
-.doll-col.right .doll-txt .item-stats { justify-content: flex-end; }
+.doll-txt .item-stats { font-size: 11px; gap: 0; margin-top: 2px; }
+.doll-col.right .doll-txt .item-stats { align-items: flex-end; }
 .inv-pack .inv-cell { align-items: flex-start; }
-.inv-pack .inv-cell .inv-ic { align-self: center; }
+.inv-pack .inv-cell .inv-ic { align-self: flex-start; }
 
 .lvl-detail { gap: 10px; }
 .lvl-foes { gap: 6px; }
@@ -1334,7 +1385,6 @@ h1.logo::after {
 .foe.boss b::before { content: '☠ '; color: #ff8a7a; }
 .lvl-detail { padding-top: 12px; padding-bottom: 12px; }
 .doll-txt small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.doll-txt .item-stats { gap: 0 6px; }
 
 /* Subtitle over the boss row: same look as the drops heading, boss red. */
 .foe-sub { margin: 4px 0 -2px; font: 700 12px var(--display); letter-spacing: 0.07em; text-transform: uppercase; color: #ff8a7a; }
@@ -1351,12 +1401,16 @@ h1.logo::after {
 
 /* Style badge (melee / ranged / nova / any) in the item's top-right corner. */
 .inv-cell, .doll-slot, .weapon-slot { position: relative; }
-.aff-badge { position: absolute; top: 5px; right: 5px; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: rgba(0, 0, 0, 0.55); border: 1px solid color-mix(in srgb, var(--a) 55%, transparent); box-shadow: 0 0 6px -2px var(--a); pointer-events: auto; }
-.aff-badge.aff-any { opacity: 0.55; }
+.aff-badge { position: absolute; top: 6px; right: 6px; display: grid; place-items: center; opacity: 0.75; filter: drop-shadow(0 1px 1px #000); pointer-events: auto; }
+.aff-badge.aff-any { opacity: 0.45; }
+/* Big faint style glyph behind a backpack card's content. isolation keeps the z-index:-1 mark above the card's own background. */
+.inv-cell { isolation: isolate; overflow: hidden; }
+.aff-mark { position: absolute; right: -18px; bottom: -22px; z-index: -1; opacity: 0.14; pointer-events: none; transform: rotate(-12deg); }
+.aff-mark svg { display: block; }
 .doll-ic { position: relative; }
-.doll-ic .aff-badge { top: -6px; right: -6px; width: 16px; height: 16px; }
-.doll-ic .aff-badge svg { width: 10px; height: 10px; }
-.inv-cell .inv-txt { padding-right: 18px; }
+.doll-ic .aff-badge { top: -6px; right: -6px; }
+.doll-ic .aff-badge svg { width: 11px; height: 11px; }
+.inv-cell .inv-txt { padding-right: 22px; }
 .weapon-slot .aff-badge { top: 4px; right: auto; left: 4px; }
 
 /* Gear style vs. weapon mismatch. */
@@ -1391,3 +1445,16 @@ h1.logo::after {
 .foe.boss b::before, .foe.boss small { color: #ff8a5c; }
 .foe.boss.main { border-color: rgba(190, 20, 34, 0.75); background: radial-gradient(ellipse 60% 55% at 50% 45%, rgba(170, 10, 24, 0.3), transparent 75%), rgba(20, 0, 2, 0.45); }
 .foe.boss.main b::before { color: #d2232f; }
+
+/* ── Camp sections: one dark card, like the in-game stats sheet, deepening toward the bottom so the
+   scene shows through at the top. Declared last so it wins over each tab's older flat panel; tinted
+   sections (.play-hero, .tree) layer their colour over var(--panel-bg). ── */
+:root { --panel-bg: linear-gradient(180deg, rgba(0, 0, 0, 0.5), rgba(0, 0, 0, 0.82)); --panel-line: rgba(255, 207, 90, 0.12);
+  --panel-pad: clamp(14px, 1.5vw, 24px); --panel-gap: clamp(10px, 1vw, 16px); }
+.tab-hero .menu-col, .lvl-detail, .forge-tab, .set-panel, .unlocks-panel { background: var(--panel-bg); }
+.tab-hero .menu-col, .lvl-detail, .play-hero, .forge-tab, .set-panel, .tree, .unlocks-panel { border: 1px solid var(--panel-line); border-radius: 4px; }
+.tab-hero .menu-col, .lvl-detail, .play-hero, .forge-tab, .set-panel, .tree, .unlocks-panel { padding: var(--panel-pad); }
+/* Space between sections: one value for every tab. */
+.menu-main, .play-tab, .sets-tab, .trees, .talents-tab { gap: var(--panel-gap); }
+.unlocks-panel { display: flex; flex-direction: column; gap: 10px; }
+.set-panel.active { border-color: rgba(94, 224, 138, 0.35); }

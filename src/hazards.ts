@@ -5,6 +5,7 @@
  */
 import * as THREE from 'three';
 import type { Game } from './game';
+import { bandTexture } from './fx';
 
 export type HazardKind = 'burn' | 'ice' | 'cloud' | 'pull' | 'thorn';
 
@@ -29,8 +30,12 @@ const LOOK: Record<HazardKind, { color: number; opacity: number }> = {
   thorn: { color: 0x7cd64a, opacity: 0.5 },
 };
 
-const disc = new THREE.CircleGeometry(1, 20).rotateX(-Math.PI / 2);
-const ring = new THREE.RingGeometry(0.86, 1, 24).rotateX(-Math.PI / 2);
+/** The texture tops out at 1 only on the rim, so lift opacity to keep the rim as bright as the old solid ring. */
+const HAZ_GAIN = 1.6;
+const disc = new THREE.CircleGeometry(1, 32).rotateX(-Math.PI / 2);
+/** Faint core thickening toward the edge, then one thin bright rim: the edge is the part you dodge. */
+let zoneTex: THREE.Texture | null = null;
+const zone = () => (zoneTex ??= bandTexture([[0, 0.12], [0.5, 0.22], [0.8, 0.45], [0.92, 0.65], [0.95, 0.45], [0.97, 1], [0.99, 0.9], [1, 0]]));
 
 export class Hazards {
   private list: Hazard[] = [];
@@ -46,9 +51,7 @@ export class Hazards {
 
   add(kind: HazardKind, x: number, y: number, z: number, r: number, life: number, dps = 0): void {
     const look = LOOK[kind];
-    const mesh = new THREE.Mesh(disc, new THREE.MeshBasicMaterial({ color: look.color, transparent: true, opacity: look.opacity, depthWrite: false }));
-    // A brighter rim so the edge — the part you dodge — is the clearest.
-    mesh.add(new THREE.Mesh(ring, new THREE.MeshBasicMaterial({ color: look.color, transparent: true, opacity: Math.min(1, look.opacity * 1.6), depthWrite: false })));
+    const mesh = new THREE.Mesh(disc, new THREE.MeshBasicMaterial({ map: zone(), color: look.color, transparent: true, opacity: HAZ_GAIN * look.opacity, depthWrite: false }));
     mesh.position.set(x, y + 0.03, z);
     mesh.scale.setScalar(r);
     mesh.renderOrder = 2;
@@ -70,9 +73,8 @@ export class Hazards {
       const k = Math.min(1, (h.max - h.life) / 0.15);
       h.mesh.scale.setScalar(h.r * k);
       const fade = Math.min(1, t * 3);
-      const base = LOOK[h.kind].opacity;
+      const base = Math.min(1, HAZ_GAIN * LOOK[h.kind].opacity);
       (h.mesh.material as THREE.MeshBasicMaterial).opacity = base * fade * (h.kind === 'burn' ? 0.85 + 0.15 * Math.sin(h.life * 12) : 1);
-      ((h.mesh.children[0] as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = Math.min(1, base * 1.6) * fade;
       if (h.kind === 'pull') h.mesh.rotation.y += dt * 3;
 
       const dx = h.x - p.pos.x, dz = h.z - p.pos.z, d = Math.hypot(dx, dz);
@@ -103,7 +105,6 @@ export class Hazards {
     const h = this.list[i];
     this.scene.remove(h.mesh);
     (h.mesh.material as THREE.Material).dispose();
-    ((h.mesh.children[0] as THREE.Mesh).material as THREE.Material).dispose();
     this.list.splice(i, 1);
   }
 }

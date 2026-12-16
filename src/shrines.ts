@@ -4,6 +4,7 @@
  * makes foes tougher. Standing still also bleeds momentum, so charging is a real choice, not free loot.
  */
 import * as THREE from 'three';
+import { bandTexture } from './fx';
 
 /** Circle radius, world units. */
 export const SHRINE_RADIUS = 2.2;
@@ -17,6 +18,21 @@ export const SHRINE_CURSE = 0.06;
 export const SHRINE_FIRST = 20;
 export const SHRINES_PER_STAGE = 1;
 export const SHRINE_COLOR = 0xc792ff;
+
+/** Inner edge of the charge band; the band runs out to the rim. */
+const FILL_IN = SHRINE_RADIUS - 0.7;
+
+/** The charge band swept `charge` (0..1) of the way round. RingGeometry's uv is planar over its outer radius. */
+function fillGeo(charge: number): THREE.BufferGeometry {
+  return new THREE.RingGeometry(FILL_IN, SHRINE_RADIUS * 0.97, 64, 1, 0, Math.max(0.0001, charge * Math.PI * 2));
+}
+
+let areaTex: THREE.Texture | null = null;
+/** Almost nothing in the middle, a haze toward the edge, one thin bright rim. */
+const shrineAreaTex = () => (areaTex ??= bandTexture([[0, 0], [0.45, 0.04], [0.8, 0.16], [0.93, 0.3], [0.955, 0.2], [0.975, 0.85], [0.993, 0.7], [1, 0]]));
+let fillTex: THREE.Texture | null = null;
+/** Across the charge band (radius relative to the band's outer edge): fades in from inside, brightest just short of the rim. */
+const shrineFillTex = () => (fillTex ??= bandTexture([[0, 0], [(FILL_IN / (SHRINE_RADIUS * 0.97)), 0], [0.9, 0.35], [0.97, 0.75], [1, 0.55]]));
 
 export class Shrine {
   readonly group = new THREE.Group();
@@ -37,21 +53,22 @@ export class Shrine {
     this.crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.32), glow);
     this.crystal.position.y = 1.05;
 
-    // The circle you stand in, and a fill that sweeps around it as it charges.
-    const rim = new THREE.Mesh(
-      new THREE.RingGeometry(SHRINE_RADIUS - 0.08, SHRINE_RADIUS, 48),
-      new THREE.MeshBasicMaterial({ color: SHRINE_COLOR, transparent: true, opacity: 0.55, depthWrite: false }),
+    // The circle you stand in: a faint gradient floor with one thin rim. The charge sweeps
+    // around just inside the rim as a soft band that fades toward the centre.
+    const area = new THREE.Mesh(
+      new THREE.CircleGeometry(SHRINE_RADIUS, 64),
+      new THREE.MeshBasicMaterial({ map: shrineAreaTex(), color: SHRINE_COLOR, transparent: true, opacity: 0.9, depthWrite: false }),
     );
-    rim.rotation.x = -Math.PI / 2;
-    rim.position.y = 0.04;
+    area.rotation.x = -Math.PI / 2;
+    area.position.y = 0.04;
     this.fill = new THREE.Mesh(
-      new THREE.RingGeometry(SHRINE_RADIUS - 0.35, SHRINE_RADIUS - 0.1, 48, 1, 0, 0.0001),
-      new THREE.MeshBasicMaterial({ color: SHRINE_COLOR, transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide }),
+      fillGeo(0),
+      new THREE.MeshBasicMaterial({ map: shrineFillTex(), color: SHRINE_COLOR, transparent: true, opacity: 1, depthWrite: false, side: THREE.DoubleSide }),
     );
     this.fill.rotation.x = -Math.PI / 2;
     this.fill.position.y = 0.05;
 
-    this.group.add(plinth, this.crystal, rim, this.fill);
+    this.group.add(plinth, this.crystal, area, this.fill);
     this.group.position.set(x, y, z);
   }
 
@@ -69,7 +86,7 @@ export class Shrine {
     this.charge = inside ? Math.min(1, this.charge + dt / SHRINE_TIME) : Math.max(0, this.charge - SHRINE_DECAY * dt);
     if (Math.abs(this.charge - before) > 1e-4) {
       this.fill.geometry.dispose();
-      this.fill.geometry = new THREE.RingGeometry(SHRINE_RADIUS - 0.35, SHRINE_RADIUS - 0.1, 48, 1, 0, Math.max(0.0001, this.charge * Math.PI * 2));
+      this.fill.geometry = fillGeo(this.charge);
     }
     if (this.charge >= 1) {
       this.done = true;

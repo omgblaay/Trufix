@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { WEAPONS, AUTO_DAMAGE_MULT, WEAPON_MAX_LEVEL, weaponLevelDamage, weaponLevelCooldown, styleOf, type WeaponDef, type WeaponId } from './config';
+import { WEAPONS, AUTO_DAMAGE_MULT, WEAPON_MAX_LEVEL, weaponLevelDamage, weaponLevelCooldown, styleOf, FREE_REROLLS, type WeaponDef, type WeaponId } from './config';
 import { emptyFx, type TalentFx } from './talents';
 import { HeroRig, UPPER_LIFT, HIP_Y, THIGH, SHIN, legDrop, shoulderAt, type Pose } from './hero';
 import { sprintLeg, sprintHipOffset, gaitScale, CADENCE } from './gait';
@@ -432,7 +432,10 @@ export class Player {
   phoenixUsed = false;
   /** Bulwark: seconds until the next hit is blocked again (≤ 0 = ready). */
   bulwarkCd = 0;
+  /** Free rerolls left this run. */
   rerolls: number;
+  /** Rerolls bought with coins this run; drives the next one's price. */
+  boughtRerolls = 0;
 
   private readonly bodyMat = new THREE.MeshLambertMaterial({ color: 0xeed58c });
   private readonly weaponPivot = new THREE.Group();
@@ -525,7 +528,7 @@ export class Player {
     this.items = { ember: 0, storm: 0, thorns: 0, phoenix: 0, bloodthirst: 0, volatile: 0, frostbite: 0, bulwark: 0, executioner: 0, deadeye: 0 };
     this.hp = this.stats.maxHp;
     this.weaponLevels.set(weaponId, 1);
-    this.rerolls = fx.rerolls;
+    this.rerolls = FREE_REROLLS + fx.rerolls;
     this.gear.weapon = starterWeapon(weaponId);
     this.build();
   }

@@ -54,6 +54,16 @@ export const BOSS_DIAMONDS = 3;
 export function chestCost(opened: number): number {
   return 10 + 6 * opened;
 }
+/** Free card rerolls every run starts with (Fortune talent adds more on top). */
+export const FREE_REROLLS = 3;
+/**
+ * Run coins for the n-th bought reroll of a run (0-based, counted after the free ones run out).
+ * Starts very cheap and climbs with each use, so rerolling stays a choice, not a reflex.
+ */
+export function rerollCost(bought: number): number {
+  // Triangular: 1, 2, 4, 7, 11, 16… cheap at first, then each step adds one more than the last.
+  return 1 + (bought * (bought + 1)) / 2;
+}
 /** Seconds between ambient chests (first one comes earlier, see CHEST_FIRST). Only these cost coins. */
 export const CHEST_INTERVAL = 25;
 export const CHEST_FIRST = 12;

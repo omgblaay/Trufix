@@ -68,11 +68,17 @@ export class Fx {
   /** Shockwave ring: soft inner haze rising to a bright band, feathered outside. */
   private readonly ringTex = bandTexture([[0, 0], [0.4, 0.04], [0.65, 0.18], [0.84, 0.6], [0.93, 1], [0.97, 0.55], [1, 0]]);
   /** Telegraph rim: a thin hard-ish edge with a glow bleeding inward. */
-  private readonly rimTex = bandTexture([[0, 0], [0.72, 0], [0.88, 0.3], [0.95, 1], [0.985, 0.8], [1, 0]]);
-  /** Telegraph fill: faint core, denser toward its (growing) edge. */
-  private readonly fillTex = bandTexture([[0, 0.25], [0.6, 0.4], [0.9, 0.85], [0.97, 1], [1, 0.2]]);
-  /** Across a telegraph lane: bright edges, faint middle. */
-  private readonly laneTex = laneTexture();
+  private readonly rimTex = bandTexture([[0, 0], [0.7, 0], [0.86, 0.12], [0.94, 0.38], [0.965, 1], [0.99, 0.85], [1, 0]]);
+  /** Telegraph fill: faint core, denser toward its (growing) edge; 0 at the rim so a square mesh shows a circle. */
+  private readonly fillTex = bandTexture([[0, 0.1], [0.6, 0.28], [0.9, 0.7], [0.97, 0.9], [1, 0]]);
+  /** Across a telegraph lane: a thin bright edge, glow bleeding inward, faint middle. */
+  private readonly laneTex = laneTexture([[0, 0], [0.025, 1], [0.08, 0.4], [0.25, 0.14], [0.5, 0.08]]);
+  /** Across a lane's racing fill: soft both sides, densest down the middle. */
+  private readonly laneFillTex = laneTexture([[0, 0], [0.2, 0.45], [0.5, 1]]);
+  /** Along a lane's racing fill (alphaMap, grey = alpha): ramps up to a bright front at v = 0.5, nothing past it. */
+  private readonly sweepTex = sweepTexture();
+  /** Terrain top under (x, z), set by Game; telegraphs drape over it. -Infinity = void. */
+  ground: ((x: number, z: number) => number) | null = null;
   private readonly haloMats = new Map<number, THREE.SpriteMaterial>();
 
   constructor(private scene: THREE.Scene, private numLayer: HTMLElement) {}
@@ -305,35 +311,88 @@ export class Fx {
   }
 
   /**
-   * Red circle that fills up until the attack lands: a glowing rim, a gradient fill
+   * Height a telegraph should lie at over (x, z): the terrain top there, or the caller's y over
+   * the void. NaN where the terrain rises more than `maxRise` above y (a wall: don't paint its top).
+   */
+  private lift(x: number, z: number, y: number, maxRise = 1.3): number {
+    const h = this.ground ? this.ground(x, z) : y;
+    if (h === -Infinity) return y;
+    return h > y + maxRise ? NaN : h;
+  }
+
+  /**
+   * Small flat quads over a rectangle that runs from (x, z) along (dx, dz), from u0 to u1, halfW to
+   * each side, each lifted onto the terrain under it. A single flat plane at the caster's feet is
+   * swallowed by any ledge it crosses; this lies on top of it instead. uv is planar: u across, v along.
+   */
+  private drape(x: number, y: number, z: number, dx: number, dz: number, u0: number, u1: number, halfW: number): THREE.BufferGeometry {
+    const CELL = 0.25;
+    const px = dz, pz = -dx; // across
+    const nA = Math.max(1, Math.ceil((u1 - u0) / CELL)), nW = Math.max(1, Math.ceil((2 * halfW) / CELL));
+    const sa = (u1 - u0) / nA, sw = (2 * halfW) / nW;
+    const pos: number[] = [], uv: number[] = [];
+    const corner = (a: number, w: number, h: number) => {
+      pos.push(x + dx * a + px * w, h, z + dz * a + pz * w);
+      uv.push((w + halfW) / (2 * halfW), (a - u0) / (u1 - u0));
+    };
+    for (let i = 0; i < nA; i++) {
+      const a0 = u0 + i * sa, a1 = a0 + sa;
+      for (let j = 0; j < nW; j++) {
+        const w0 = -halfW + j * sw, w1 = w0 + sw;
+        const am = (a0 + a1) / 2, wm = (w0 + w1) / 2;
+        const h = this.lift(x + dx * am + px * wm, z + dz * am + pz * wm, y);
+        if (Number.isNaN(h)) continue;
+        const hy = h + 0.04;
+        corner(a0, w0, hy); corner(a1, w0, hy); corner(a1, w1, hy);
+        corner(a0, w0, hy); corner(a1, w1, hy); corner(a0, w1, hy);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    return geo;
+  }
+
+  /** Transparent unlit material for draped telegraph layers. */
+  private teleMat(map: THREE.Texture, color: number, opacity: number, additive = false): THREE.MeshBasicMaterial {
+    return new THREE.MeshBasicMaterial({
+      map, color, transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false,
+      blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
+    });
+  }
+
+  /**
+   * Red circle that fills up until the attack lands: a thin glowing rim, a gradient fill
    * swelling outward from the centre, and embers rising off the rim faster as it nears.
+   * Drawn over the terrain, so it stays visible across ledges.
    */
   telegraphCircle(x: number, y: number, z: number, radius: number, dur: number): void {
     const RED = 0xff3030;
+    const geo = this.drape(x, y, z, 0, 1, -radius, radius, radius);
+    const fillTex = this.fillTex.clone(); // own transform: it grows from the centre
+    fillTex.center.set(0.5, 0.5);
+    const haze = this.teleMat(this.pulseTex, RED, 0.14);
+    const fill = this.teleMat(fillTex, RED, 0.3);
+    const rim = this.teleMat(this.rimTex, RED, 0.95);
+    const rimGlow = this.teleMat(this.rimTex, 0xff6040, 0.4, true);
+    const mats = [haze, fill, rim, rimGlow];
     const group = new THREE.Group();
-    const haze = this.disc(radius, this.pulseTex, RED, 0.18);
-    const fill = this.disc(radius, this.fillTex, RED, 0.3);
-    const rim = this.disc(radius, this.rimTex, RED, 0.95);
-    const rimGlow = this.disc(radius * 1.05, this.rimTex, 0xff6040, 0.4, true);
-    fill.mesh.position.y = 0.005;
-    rim.mesh.position.y = 0.01;
-    rimGlow.mesh.position.y = 0.015;
-    group.add(haze.mesh, fill.mesh, rim.mesh, rimGlow.mesh);
-    group.position.set(x, y + 0.04, z);
-    const parts = [haze, fill, rim, rimGlow];
+    mats.forEach((m, i) => { const mesh = new THREE.Mesh(geo, m); mesh.renderOrder = 2 + i; group.add(mesh); });
     const total = Math.round(Math.min(40, Math.max(6, radius * 6)) * Math.min(2, dur * 1.5));
     let emitted = 0;
-    this.temp(group, dur, () => { for (const d of parts) { d.mesh.geometry.dispose(); d.mat.dispose(); } }, (k) => {
-      fill.mesh.scale.setScalar(Math.max(0.01, k));
-      fill.mat.opacity = 0.3 + 0.35 * k;
+    this.temp(group, dur, () => { geo.dispose(); fillTex.dispose(); for (const m of mats) m.dispose(); }, (k) => {
+      fillTex.repeat.setScalar(1 / Math.max(0.01, k));
+      fill.opacity = 0.3 + 0.35 * k;
       const beat = 0.5 + 0.5 * Math.sin(k * dur * (8 + 14 * k)); // quickens as it closes in
-      rim.mat.opacity = 0.75 + 0.2 * beat;
-      rimGlow.mat.opacity = (0.25 + 0.35 * k) * (0.6 + 0.4 * beat);
+      rim.opacity = 0.75 + 0.2 * beat;
+      rimGlow.opacity = (0.25 + 0.35 * k) * (0.6 + 0.4 * beat);
       // Embers: emitted ahead of k², so they thicken toward the end.
       while (emitted < total * k * k) {
         emitted++;
         const a = Math.random() * Math.PI * 2, r = radius * (0.9 + Math.random() * 0.1);
-        this.v.set(x + Math.cos(a) * r, y + 0.08, z + Math.sin(a) * r);
+        const ex = x + Math.cos(a) * r, ez = z + Math.sin(a) * r, ey = this.lift(ex, ez, y);
+        if (Number.isNaN(ey)) continue;
+        this.v.set(ex, ey + 0.08, ez);
         this.mote(this.v, -Math.cos(a) * 0.3, 0.7 + Math.random() * 0.9, -Math.sin(a) * 0.3,
           Math.random() < 0.5 ? 0xff4a3a : 0xffa070, 0.16 + Math.random() * 0.18, 0.55, 0.85);
       }
@@ -341,38 +400,36 @@ export class Fx {
   }
 
   /**
-   * Charge lane: a band with glowing edges and a faint middle, plus a brighter fill
+   * Charge lane: a band with thin glowing edges and a faint middle, plus a soft fill
    * racing from the origin toward the end as the wind-up runs out, and sparks off its edges.
+   * Drawn over the terrain, so a ledge in the way doesn't swallow it.
    */
   telegraphLine(x: number, y: number, z: number, dx: number, dz: number, length: number, width: number, dur: number): void {
     const RED = 0xff3030;
-    const geo = new THREE.PlaneGeometry(width, length);
-    geo.rotateX(-Math.PI / 2);
-    geo.translate(0, 0, length / 2);
-    const lane = new THREE.MeshBasicMaterial({ map: this.laneTex, color: RED, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false });
-    const glowMat = new THREE.MeshBasicMaterial({ map: this.laneTex, color: 0xff6040, transparent: true, opacity: 0.2, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
-    const fillMat = new THREE.MeshBasicMaterial({ color: RED, transparent: true, opacity: 0.25, side: THREE.DoubleSide, depthWrite: false });
+    const geo = this.drape(x, y, z, dx, dz, 0, length, width / 2);
+    const sweep = this.sweepTex.clone(); // own transform: its front runs down the lane
+    const lane = this.teleMat(this.laneTex, RED, 0.45);
+    const glow = this.teleMat(this.laneTex, 0xff6040, 0.2, true);
+    const fill = this.teleMat(this.laneFillTex, RED, 0.3);
+    fill.alphaMap = sweep;
+    const mats = [lane, fill, glow];
     const group = new THREE.Group();
-    const fill = new THREE.Mesh(geo, fillMat);
-    const glow = new THREE.Mesh(geo, glowMat);
-    fill.position.y = 0.005;
-    glow.position.y = 0.01;
-    glow.scale.x = 1.15;
-    group.add(new THREE.Mesh(geo, lane), fill, glow);
-    group.position.set(x, y + 0.04, z);
-    group.rotation.y = Math.atan2(dx, dz);
+    mats.forEach((m, i) => { const mesh = new THREE.Mesh(geo, m); mesh.renderOrder = 2 + i; group.add(mesh); });
     const px = dz, pz = -dx; // across the lane
     const total = Math.round(Math.min(36, Math.max(6, length * 2.5)) * Math.min(2, dur * 1.5));
     let emitted = 0;
-    this.temp(group, dur, () => { geo.dispose(); lane.dispose(); glowMat.dispose(); fillMat.dispose(); }, (k) => {
-      fill.scale.z = Math.max(0.01, k);
-      fillMat.opacity = 0.15 + 0.25 * k;
+    this.temp(group, dur, () => { geo.dispose(); sweep.dispose(); for (const m of mats) m.dispose(); }, (k) => {
+      sweep.repeat.y = 0.5 / Math.max(0.01, k); // the bright front (v = 0.5 of the texture) sits at k of the lane
+      fill.opacity = 0.25 + 0.35 * k;
       lane.opacity = 0.35 + 0.35 * k;
-      glowMat.opacity = 0.15 + 0.35 * k;
+      glow.opacity = 0.15 + 0.35 * k;
       while (emitted < total * k) {
         emitted++;
         const along = Math.random() * length, side = Math.random() < 0.5 ? -1 : 1;
-        this.v.set(x + dx * along + px * side * width * 0.5, y + 0.08, z + dz * along + pz * side * width * 0.5);
+        const ex = x + dx * along + px * side * width * 0.5, ez = z + dz * along + pz * side * width * 0.5;
+        const ey = this.lift(ex, ez, y);
+        if (Number.isNaN(ey)) continue;
+        this.v.set(ex, ey + 0.08, ez);
         this.mote(this.v, px * side * 0.25, 0.6 + Math.random() * 0.8, pz * side * 0.25,
           Math.random() < 0.5 ? 0xff4a3a : 0xffa070, 0.14 + Math.random() * 0.16, 0.5, 0.8);
       }
@@ -830,7 +887,7 @@ function pulseTexture(): THREE.Texture {
 }
 
 /** White radial texture whose alpha follows `stops` ([radius 0→1, alpha]). */
-function bandTexture(stops: [number, number][]): THREE.Texture {
+export function bandTexture(stops: [number, number][]): THREE.Texture {
   const c = document.createElement('canvas');
   c.width = c.height = 256;
   const ctx = c.getContext('2d')!;
@@ -843,13 +900,13 @@ function bandTexture(stops: [number, number][]): THREE.Texture {
   return t;
 }
 
-/** Horizontal profile across a telegraph lane: soft bright edges, faint middle. */
-function laneTexture(): THREE.Texture {
+/** Horizontal profile across a lane: alpha follows `stops` ([0 → 0.5 = edge → middle, alpha]), mirrored. */
+function laneTexture(stops: [number, number][]): THREE.Texture {
   const c = document.createElement('canvas');
   c.width = 128; c.height = 4;
   const ctx = c.getContext('2d')!;
   const g = ctx.createLinearGradient(0, 0, 128, 0);
-  for (const [u, a] of [[0, 0], [0.04, 1], [0.12, 0.55], [0.3, 0.18], [0.5, 0.12]] as const) {
+  for (const [u, a] of stops) {
     g.addColorStop(u, `rgba(255,255,255,${a})`);
     g.addColorStop(1 - u, `rgba(255,255,255,${a})`);
   }
@@ -858,6 +915,24 @@ function laneTexture(): THREE.Texture {
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
+}
+
+/**
+ * Opaque grey ramp along v, for an alphaMap (which reads grey, not alpha): faint at v = 0,
+ * rising to white at 0.5, gone just past it. Scale its repeat so 0.5 lands where the front is.
+ */
+function sweepTexture(): THREE.Texture {
+  const c = document.createElement('canvas');
+  c.width = 4; c.height = 256;
+  const ctx = c.getContext('2d')!;
+  const g = ctx.createLinearGradient(0, 256, 0, 0); // canvas bottom = v 0 (textures flip y)
+  for (const [v, a] of [[0, 0.15], [0.3, 0.35], [0.46, 0.8], [0.5, 1], [0.53, 0], [1, 0]] as const) {
+    const k = Math.round(a * 255);
+    g.addColorStop(v, `rgb(${k},${k},${k})`);
+  }
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 4, 256);
+  return new THREE.CanvasTexture(c);
 }
 
 /**

@@ -8,7 +8,7 @@ import { SetEffects } from './setEffects';
 import * as Mech from './biomeMechanics';
 import { GRAVITY, CLIMB_SPEED, FLIP_MIN_DROP, FLIP_HOP_V } from './config';
 import { ENEMY_HP_GROWTH, ENEMY_DMG_GROWTH, BOSS_HP_GROWTH, PROC_GROWTH, LEECH_CAP, depthScale, armorTaken } from './config';
-import { ELITE_FIRST, COIN_CHANCE, ELITE_COINS, DIAMOND_CHANCE, ELITE_DIAMONDS, BOSS_DIAMONDS, WEAPON_MAX_LEVEL, chestCost, CHEST_INTERVAL, CHEST_FIRST, CHEST_MAX } from './config';
+import { ELITE_FIRST, COIN_CHANCE, ELITE_COINS, DIAMOND_CHANCE, ELITE_DIAMONDS, BOSS_DIAMONDS, WEAPON_MAX_LEVEL, chestCost, rerollCost, CHEST_INTERVAL, CHEST_FIRST, CHEST_MAX } from './config';
 import { Auras, AURA_FOR_CARD, AURA_INFO, type AuraId } from './auras';
 import type { WeaponId, EnemyKind, WeaponDef } from './config';
 import { World, STEP_H } from './world';
@@ -19,7 +19,7 @@ import { loadStash, saveStash, loadoutWeapon, type Stash } from './stash';
 import { Enemy } from './enemies';
 import { Input } from './input';
 import { Fx } from './fx';
-import { UI, itemIcon, itemKind, type EdgePointer } from './ui';
+import { UI, itemIcon, itemKind, type EdgePointer, type RerollPrice } from './ui';
 import { Rng } from './rng';
 import { HpBar } from './hpbar';
 import { availableCards, availableDuos, rollCardOffer, takeCard, weaponUpgradeCards, type CardDef } from './cards';
@@ -405,6 +405,7 @@ export class Game implements GmHost {
     this.renderer.shadowMap.type = THREE.PCFShadowMap; // filtered edges; blur width set by sun.shadow.radius
     this.input = new Input(canvas);
     this.fx = new Fx(this.scene, document.getElementById('numbers')!);
+    this.fx.ground = (x, z) => (this.world ? this.world.topAt(x, z) : -Infinity);
 
     // Fixed camera orientation; only its position moves.
     this.camera.position.copy(this.camOffset);
@@ -2755,7 +2756,7 @@ export class Game implements GmHost {
     this.offerSource = 'chest';
     this.state = 'levelup';
     this.ui.clearPointers();
-    this.ui.showCards(this.offer, p, (i) => this.pickCard(i), () => this.reroll(), false, title);
+    this.ui.showCards(this.offer, p, (i) => this.pickCard(i), () => this.reroll(), false, title, true, this.rerollPrice());
   }
 
   // ─── Charge shrines ────────────────────────────────────────
@@ -2932,7 +2933,7 @@ export class Game implements GmHost {
     this.offerSource = 'level';
     this.state = 'levelup';
     this.ui.clearPointers();
-    this.ui.showCards(this.offer, p, (i) => this.pickCard(i), () => this.reroll());
+    this.ui.showCards(this.offer, p, (i) => this.pickCard(i), () => this.reroll(), false, undefined, true, this.rerollPrice());
   }
 
   private pickCard(i: number): void {
@@ -2967,16 +2968,29 @@ export class Game implements GmHost {
     }
   }
 
+  private rerollPrice(): RerollPrice {
+    const p = this.player;
+    return { free: p.rerolls, cost: rerollCost(p.boughtRerolls), coins: this.coins };
+  }
+
+  /** Spends a free reroll if any are left, otherwise run coins (price climbs with each one bought). */
   private reroll(): void {
     const p = this.player;
-    if (this.state !== 'levelup' || p.rerolls <= 0 || this.offerSource === 'spell') return;
-    p.rerolls--;
+    if (this.state !== 'levelup' || this.offerSource === 'spell') return;
+    if (p.rerolls > 0) p.rerolls--;
+    else {
+      const cost = rerollCost(p.boughtRerolls);
+      if (this.coins < cost) return;
+      this.coins -= cost;
+      p.boughtRerolls++;
+      this.updateHud(); // the HUD doesn't redraw behind the cards, so show the spent coins now
+    }
     if (this.offerSource === 'chest') {
       this.offer = this.rollChestOffer();
-      this.ui.showCards(this.offer, p, (i) => this.pickCard(i), () => this.reroll(), false, 'Chest');
+      this.ui.showCards(this.offer, p, (i) => this.pickCard(i), () => this.reroll(), false, 'Chest', true, this.rerollPrice());
     } else {
       this.offer = this.rollChestOffer(false);
-      this.ui.showCards(this.offer, p, (i) => this.pickCard(i), () => this.reroll());
+      this.ui.showCards(this.offer, p, (i) => this.pickCard(i), () => this.reroll(), false, undefined, true, this.rerollPrice());
     }
   }
 

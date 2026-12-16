@@ -454,6 +454,7 @@ h2.section { font-size: 14px; letter-spacing: 0.09em; text-transform: uppercase;
 #reroll kbd { font-size: 15px; padding: 1px 7px; }
 #reroll:disabled { opacity: 0.7; cursor: not-allowed; }
 #reroll:disabled:hover { color: var(--dim); }
+#reroll.buy .price { color: #ffc84a; }
 #reroll em { font-style: normal; margin-left: 8px; font-size: 16px; letter-spacing: 0.04em; }
 
 /* Pause & game over */

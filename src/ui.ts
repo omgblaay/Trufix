@@ -1,4 +1,4 @@
-import { armorTaken, ENEMIES, type EnemyKind } from './config';
+import { armorTaken, ENEMIES, FREE_REROLLS, type EnemyKind } from './config';
 import { LEVELS, DIFFICULTIES, levelOpen, difficultyOpen, levelPower, crowdCap, type LevelClears } from './levels';
 import { BIOMES, mixName, type BiomeMix } from './biomes';
 
@@ -341,10 +341,17 @@ function pickTitle(offer: CardDef[]): string {
   return 'Choose an upgrade';
 }
 
+/** What the next reroll costs: free ones first, then run coins at a climbing price. */
+export interface RerollPrice { free: number; cost: number; coins: number }
+
 /** Reroll is always on screen; when it can't be used it stays visible, greyed, and says why. */
-function rerollButton(canReroll: boolean, left: number, i: number): string {
-  const why = !canReroll ? 'Spells can’t be rerolled' : left <= 0 ? 'No rerolls left' : '';
-  return `<button class="ghost" id="reroll" style="--i:${i}" ${why ? 'disabled' : ''}>${icon('gem', '#ffc84a', 24)} Reroll <kbd>R</kbd> <span>${left}</span>${why ? `<em>${why}</em>` : ''}</button>`;
+function rerollButton(canReroll: boolean, price: RerollPrice, i: number): string {
+  const buy = price.free <= 0;
+  const why = !canReroll ? 'Spells can’t be rerolled' : buy && price.coins < price.cost ? 'Not enough coins' : '';
+  const tag = buy
+    ? `<span class="price">${price.cost} coin${price.cost === 1 ? '' : 's'}</span>`
+    : `<span>${price.free} free</span>`;
+  return `<button class="ghost${buy ? ' buy' : ''}" id="reroll" style="--i:${i}" ${why ? 'disabled' : ''}>${icon('gem', '#ffc84a', 24)} Reroll <kbd>R</kbd> ${tag}${why ? `<em>${why}</em>` : ''}</button>`;
 }
 
 /** Total a signed per-stack value reaches after `n` stacks. */
@@ -1018,7 +1025,7 @@ export class UI {
       stat(TI.swiftness, 'Speed', st.moveSpeed.toFixed(1), st.moveSpeed > bare.moveSpeed + 1e-6),
       stat(CARD_ICON.keen, 'Crit', `${Math.round(st.critChance * 100)}% ×${+st.critMult.toFixed(2)}`, st.critChance > bare.critChance + 1e-6),
       stat(TI.scholar, 'XP gain', `${Math.round(st.xpMult * 100)}%`, st.xpMult > bare.xpMult + 1e-6),
-      stat(TI.fortune, 'Rerolls', String(loadout.player.rerolls), loadout.player.rerolls > 0),
+      stat(TI.fortune, 'Rerolls', String(loadout.player.rerolls), loadout.player.rerolls > FREE_REROLLS),
     ].join('');
     const p = loadout.player;
     const powers = SLOTS.map((s) => p.gear[s]?.power).filter((x): x is NonNullable<typeof x> => !!x);
@@ -1660,7 +1667,7 @@ export class UI {
   }
 
   // ─── Level-up cards ────────────────────────────────────────
-  showCards(offer: CardDef[], p: Player, onPick: (i: number) => void, onReroll: () => void, weaponPick = false, title?: string, canReroll = true): void {
+  showCards(offer: CardDef[], p: Player, onPick: (i: number) => void, onReroll: () => void, weaponPick = false, title?: string, canReroll = true, price: RerollPrice = { free: p.rerolls, cost: 0, coins: 0 }): void {
     this.banner.classList.add('hidden'); // don't let a stage banner bleed through the cards
     this.bannerT = 0;
     // Fade the veil in only when the screen opens, not on reroll or the follow-up spell pick.
@@ -1700,7 +1707,7 @@ export class UI {
             })
             .join('')}
         </div>
-        ${rerollButton(canReroll, p.rerolls, offer.length)}
+        ${rerollButton(canReroll, price, offer.length)}
       </div>`;
     this.cards.onclick = (ev) => {
       const t = ev.target as HTMLElement;
